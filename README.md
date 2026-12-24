@@ -1,32 +1,15 @@
-# AR and VR sample projects
+# AR and VR samples
 
-Three working samples that run in the browser, in English and Hindi, with no app to install.
+Three working samples in AR and VR. They open in the browser, in English and Hindi, with nothing to install.
 
 **Open them:** https://rishi-g.github.io/ar-vr-samples/
 
-| Sample | What it shows | Devices |
+| Sample | What you do | Works on |
 | --- | --- | --- |
-| [Heritage guide in AR](https://rishi-g.github.io/ar-vr-samples/heritage-ar/) | Place a pavilion in your room, pull its parts apart, hear about each one | Android (Chrome), iPhone (Quick Look), AR headset, computer |
-| [Fire safety trainer in VR](https://rishi-g.github.io/ar-vr-samples/safety-vr/) | A four-step electrical fire drill with a timed result | VR headset, computer, phone |
-| [Smart city twin](https://rishi-g.github.io/ar-vr-samples/city-twin/) | Parking, air, water and power layers across a day | Android (Chrome), AR and VR headsets, computer |
+| [The sunken tomb](https://rishi-g.github.io/ar-vr-samples/tomb/) | Walk three floors down, light the lamps, wake the lotus, or open the well in your own floor | Computer, phone, AR on Android (Chrome), VR headset |
+| [Smart city twin](https://rishi-g.github.io/ar-vr-samples/city-twin/) | Walk, drive, look down from the air, change the time of day, or put the city on your table | Computer, phone, AR on Android (Chrome), VR headset |
+| [Fire safety trainer](https://rishi-g.github.io/ar-vr-samples/safety-vr/) | Raise the alarm, choose the extinguisher, put out an electrical fire, on screen or in your own room | Computer, phone, AR on Android (Chrome) and iPhone (camera view), VR headset |
 
-These are samples built for demonstration, not client work. The pavilion, the city and all data are invented. The fire drill does not replace certified safety training.
+These are samples made for demonstration, not client work. The places are invented. The fire drill does not replace certified training.
 
-## How it is built
-
-- [Three.js](https://threejs.org) and the WebXR Device API, written as plain JavaScript modules with no build step.
-- All 3D models are made in code, so there are no licensed assets.
-- The library and fonts are stored in `vendor/`, so the samples also work on a closed network.
-- `assets/common.js` holds the shared parts: stage, input, AR placement, VR sessions and text panels. `assets/lang.js` handles the two languages.
-
-## Run it locally
-
-```sh
-python3 -m http.server 8000
-```
-
-Then open http://localhost:8000. AR and VR need HTTPS on any other address.
-
-## Third-party licences
-
-Three.js is under the MIT licence. Bricolage Grotesque, Public Sans and Mukta are under the SIL Open Font License. Licence files are in `vendor/`.
+Third-party licence files are in `vendor/`.

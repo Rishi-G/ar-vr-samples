@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { run } from '../assets/pace.js';
 import { Cine } from '../assets/cine.js';
 import { XRKit, Glass } from '../assets/xr.js';
 import { TextPanel, fontsReady, i18n, t, initLang } from '../assets/common.js';
@@ -222,7 +223,7 @@ function marks(time) {
   if (s === 'alarm') { rings[0].visible = true; rings[0].position.copy(alarm.position); rings[0].position.z += 0.07; face(rings[0]); } if (s === 'choose') tags.forEach(face); tags.forEach((p) => { p.visible = s === 'choose'; });
   sight.visible = s === 'spray' && mode !== 'ar' && mode !== 'look'; if (sight.visible) { sight.position.copy(aim); sight.position.z = place.fz + 0.1; face(sight); }
 }
-let last = performance.now(), raw = 0.016, slow = 0;
+let last = performance.now();
 function step(dt, now, frame) {
   const time = now / 1000; if (renderer.xr.isPresenting) xr.frame(dt, time, frame);
   if (mode === 'film') runFilm(dt, time);
@@ -279,6 +280,6 @@ $('ar').hidden = !(sup.ar || camAR); $('vr').hidden = !sup.vr; $('phone').hidden
 $('ar').onclick = () => { if (sup.ar) { sound.start(); xr.start('ar').catch(() => (camAR ? startLook() : say({ en: 'AR could not start on this phone.', hi: 'इस फ़ोन पर AR शुरू नहीं हो सका।' }))); } else startLook(); }; $('vr').onclick = () => { sound.start(); xr.start('vr').catch(() => say({ en: 'The headset did not start. Check that it is connected.', hi: 'हेडसेट शुरू नहीं हुआ। कनेक्शन जाँचिए।' })); };
 $('start').onclick = begin; $('redo').onclick = reset; $('film').onclick = toFilm; $('phone').onclick = () => $('qr').showModal(); $('qrClose').onclick = () => $('qr').close(); $('mute').onclick = () => { sound.start(); sound.toggle(); paint(); }; $('exit').onclick = () => (mode === 'look' ? stopLook() : xr.session?.end()); $('again').onclick = () => { if (mode === 'look') centre(); else xr.placer.move(); };
 i18n.listeners.push(() => { paint(); glass.text(t({ en: 'Fire drill', hi: 'अग्नि अभ्यास' }), ''); }); initLang($('lang')); resize();
-renderer.setAnimationLoop((now, frame) => { const d = (now - last) / 1000; last = now; const dt = Math.min(d, 0.06); if (!document.hidden && d < 0.2 && (mode === 'film' || mode === 'play')) { raw += (d - raw) * 0.04; slow = raw > 0.0235 ? slow + 1 : 0; if (slow > 70 && pixelScale > 0.75) { pixelScale *= 0.85; slow = 0; raw = 0.016; resize(); } } step(dt, now, frame); });
+run(renderer, { draw: (dt, now, frame) => { last = now; step(Math.min(dt, 0.06), now, frame); }, slower: () => { if (pixelScale > 0.75) { pixelScale *= 0.85; resize(); } }, resting: () => mode === 'film' });
 $('load').classList.add('done');
 window.sample = { stage: { renderer, step: (dt, f = null) => { last += dt * 1000; step(dt, last, f); }, frameFns: [] }, film, drill, zone, SHOTS, camera, cine, kit, room, held, xr, begin, press, choose, pull, reset, go, layout, startLook, aimTo, eyes, S, F, setMode: (m) => { mode = m; } };

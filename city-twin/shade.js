@@ -44,7 +44,7 @@ export function city(mat, kind = 'solid') {
         float big = texture2D(map, vCp.xz * 0.011).g; diffuseColor.rgb *= 1.55 + 1.2 * big;`);
     if (kind === 'glass') f = f.replace('#include <emissivemap_fragment>', `
         { // a furnished room behind every pane, worked out per pixel
-          vec2 uvm = vMapUv * 16.0; vec3 sd = vColor.rgb; vec3 dpx = dFdx(vCp), dpy = dFdy(vCp); vec2 dux = dFdx(uvm), duy = dFdy(uvm);
+          vec2 uvm = vMapUv * 16.0; vec3 sd = floor(vColor.rgb * 255.0 + 0.5) / 255.0; vec3 dpx = dFdx(vCp), dpy = dFdy(vCp); vec2 dux = dFdx(uvm), duy = dFdy(uvm);
           vec3 N = normalize(cross(dpx, dpy)); vec3 V = normalize(vCp - uEye); if (dot(N, V) > 0.0) N = -N;
           vec3 T = normalize(dpx * duy.y - dpy * dux.y); T = normalize(T - N * dot(T, N)) * sign(dux.x * duy.y - dux.y * duy.x + 1e-9); vec3 Bt = vec3(0.0, 1.0, 0.0);
           vec3 d = vec3(dot(V, T), dot(V, Bt), max(-dot(V, N), 0.02)); vec3 room = vec3(3.4, 2.75, 4.6); vec3 p = vec3(mod(uvm.x + sd.r * 1.7, room.x), clamp(uvm.y + 0.25, 0.0, room.y - 0.02), 0.0);

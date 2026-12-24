@@ -1,0 +1,47 @@
+/* Landing page: the places themselves, large, with as few words as will do. */
+body { background: #e6e9e3; color: #2a322c; font-size: 18px; line-height: 1.5; overflow-x: hidden; }
+h1, h2, h3 { color: #141a15; text-wrap: balance; }
+h2 { font-size: clamp(34px, 4.4vw, 60px); line-height: 1; letter-spacing: -.015em; }
+.say p { margin-top: 18px; max-width: 44ch; } .say .who { font-weight: 650; color: #141a15; }
+.go { display: inline-flex; align-items: center; min-height: 52px; margin-top: 26px; padding: 0 26px; background: #141a15; color: #f3f1e8; font-weight: 650; text-decoration: none; border-radius: 3px; } .go:hover { background: #a3220d; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#lang { position: absolute; top: 20px; right: clamp(20px, 4vw, 64px); min-height: 44px; padding: 0 16px; background: #0f1310b0; color: #f3f1e8; border: 0; border-radius: 3px; }
+
+.tomb { position: relative; height: min(100svh, 62vw); min-height: 560px; display: grid; align-content: end; padding: 0 clamp(20px, 4vw, 64px) clamp(28px, 4vw, 56px); background: #15110c; }
+.tomb > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; }
+.tomb::after { content: ''; position: absolute; inset: 46% 0 0; background: linear-gradient(#0000, #0c0906c4 52%, #0c0906e6); }
+.tomb h1, .tomb .lead { position: relative; z-index: 1; color: #f6eedd; }
+.tomb h1 { font-size: clamp(38px, 5.2vw, 88px); line-height: .97; letter-spacing: -.025em; max-width: 13.5em; font-weight: 720; }
+.tomb .lead { font-size: clamp(17px, 1.4vw, 22px); max-width: 64ch; margin-top: 16px; } .tomb #lang { z-index: 2; }
+
+.tomb2 { background: #1b150e; display: grid; grid-template-columns: 1fr 1.28fr; column-gap: clamp(24px, 4vw, 72px); padding: clamp(56px, 8vw, 128px) 0 clamp(56px, 8vw, 128px) clamp(20px, 4vw, 64px); }
+.tomb2 h2, .tomb2 .say .who { color: #f3e6cb; } .tomb2 .say { color: #cfc2a8; align-self: start; } .tomb2 .go { background: #eeb75b; color: #1b150e; } .tomb2 .go:hover { background: #f8d08a; }
+.tomb2 img { display: block; width: 100%; height: auto; } .tomb2 .a { grid-column: 2; grid-row: 1; } .tomb2 .b { grid-column: 1 / -1; width: 72%; margin-top: -7%; position: relative; }
+
+.city { position: relative; padding-bottom: clamp(32px, 4vw, 64px); display: grid; grid-template-columns: 1fr 1.5fr; column-gap: clamp(24px, 4vw, 72px); }
+.day { grid-column: 1 / -1; position: relative; aspect-ratio: 1440 / 782; max-height: 92svh; width: 100%; background: #20242a; overflow: hidden; }
+.day img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; } .day img:nth-child(3) { opacity: 1; }
+.day label { position: absolute; left: clamp(20px, 4vw, 64px); right: clamp(20px, 4vw, 64px); bottom: 26px; display: flex; gap: 22px; align-items: center; }
+.day output { font: 700 clamp(28px, 3.4vw, 50px)/1 var(--head); color: #fff; font-variant-numeric: tabular-nums; min-width: 3em; text-align: right; text-shadow: 0 1px 14px #000a; }
+.day input { flex: 1; height: 44px; margin: 0; appearance: none; -webkit-appearance: none; background: none; cursor: ew-resize; }
+.day input::-webkit-slider-runnable-track { height: 3px; background: #fff; box-shadow: 0 0 8px #0008; } .day input::-moz-range-track { height: 3px; background: #fff; }
+.day input::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -14px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 8px #0008; } .day input::-moz-range-thumb { width: 30px; height: 30px; border-radius: 50%; background: #fff; border: 0; }
+.city .say { padding: clamp(40px, 5vw, 80px) 0 0 clamp(20px, 4vw, 64px); } .city .table { width: 100%; height: auto; align-self: end; margin-top: clamp(8px, 2vw, 40px); }
+
+.fire { background: #d5d9d2; display: grid; grid-template-columns: 1.12fr 1fr; align-items: center; padding-right: clamp(20px, 4vw, 64px); }
+.fire .obj { width: 100%; height: auto; display: block; align-self: end; }
+.fire .say { padding: 56px 0; }
+.phone { display: flex; gap: 24px; align-items: flex-start; margin-top: 44px; padding-top: 28px; border-top: 2px solid #141a15; } .phone img { width: 150px; height: 150px; flex: none; }
+.phone h3 { font-size: 24px; } .phone ol { margin: 10px 0 0; padding-left: 20px; font-size: 16.5px; } .phone li { margin: 5px 0; }
+
+.works { padding: clamp(56px, 7vw, 110px) clamp(20px, 4vw, 64px); } .works h2 { font-size: clamp(28px, 3vw, 42px); }
+.scroll { overflow-x: auto; margin-top: 28px; } table { border-collapse: collapse; width: 100%; min-width: 720px; } th, td { text-align: left; vertical-align: top; padding: 15px 24px 15px 0; border-bottom: 1px solid #a9b1a6; font-size: 17px; } th { color: #141a15; font-weight: 700; }
+.note { margin-top: 28px; max-width: 78ch; font-size: 16px; }
+@media (max-width: 860px) {
+  body { font-size: 17px; } .tomb { height: 100svh; } .tomb > img { object-position: 50% 50%; }
+  .tomb2, .city, .fire { grid-template-columns: 1fr; } .tomb2 { padding-right: 20px; row-gap: 32px; } .tomb2 .a, .tomb2 .b { grid-column: 1; grid-row: auto; width: 100%; margin: 0; }
+  .day { aspect-ratio: 4 / 5; } .day img { object-position: 42% 50%; } .city .say { padding-right: 20px; }
+  .fire { padding: 24px 20px 8px; } .fire .say { order: -1; padding: 32px 0 0; } .phone { flex-direction: column; }
+}
+:lang(hi) .tomb h1 { line-height: 1.14; letter-spacing: 0; } :lang(hi) h2 { line-height: 1.15; letter-spacing: 0; }
+@media (max-width: 860px) { .phone img, .phone li:first-child { display: none; } }

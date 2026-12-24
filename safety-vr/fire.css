@@ -1,5 +1,5 @@
 #cam { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
-#task { position: absolute; left: 24px; bottom: 96px; width: min(430px, calc(100% - 48px)); padding: 18px 20px 20px; background: #0f1310d9; border-left: 4px solid #f0c274; }
+#task { position: absolute; left: 24px; bottom: 96px; width: min(430px, calc(100% - 48px)); padding: 18px 20px 20px; background: #0f1310d9; }
 #task h2 { font-size: 26px; line-height: 1.15; color: #f4eddd; } #task p { margin-top: 8px; font-size: 17px; line-height: 1.45; }
 #gauge { display: flex; gap: 14px; align-items: center; margin-top: 14px; font-weight: 600; font-size: 15px; } #gauge div { flex: 1; height: 10px; background: #efe9dc2e; } #left { display: block; height: 100%; background: #f0c274; transform-origin: left; }
 #hint { top: 84px; }

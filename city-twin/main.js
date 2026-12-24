@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { run } from '../assets/pace.js';
 import { Cine, Walker } from '../assets/cine.js';
 import { fontsReady, initLang, i18n, t, xrSupport } from '../assets/common.js';
 import { XRKit, Glass } from '../assets/xr.js';
@@ -114,7 +115,7 @@ function traffic(dt, time, eye) {
       if (mode === 'drive' || mode === 'walk') { const px = mode === 'drive' ? car.x : walker.pos.x, pz = mode === 'drive' ? car.z : walker.pos.z, a = l.h ? px : -pz, off = Math.abs((l.h ? -pz : px) - l.at), d = (a - c.p) * l.dir - c.len / 2 - 2.6; if (off < 1.9 && d > -2 && d < 30) gap = Math.min(gap, d); }
       const want = Math.min(c.max, Math.max(0, gap) * 0.9); c.v += THREE.MathUtils.clamp(want - c.v, -9 * dt, 2.6 * dt); if (gap < 0.3) c.v = 0; c.p += c.v * l.dir * dt; if (c.p * l.dir > l.L) { c.p = -l.L * l.dir; }
       const x = l.h ? c.p : l.at, z = l.h ? -l.at : -c.p, a = l.h ? (l.dir > 0 ? 0 : Math.PI) : (l.dir > 0 ? Math.PI / 2 : -Math.PI / 2); if (l.h ? false : false) return;
-      Q.setFromAxisAngle(UP, a); M4.compose(V.set(x, 0, z), Q, ONE); if (Math.hypot(x - eye.x, z - eye.z) < (low ? 190 : 420)) pools[c.type].put(M4, c.type === 'auto' ? null : c.c);
+      if (mode === 'table' && (Math.abs(x) > W2 + 4 - c.len / 2 || Math.abs(z) > H2 + 4 - c.len / 2)) return; Q.setFromAxisAngle(UP, a); M4.compose(V.set(x, 0, z), Q, ONE); if (Math.hypot(x - eye.x, z - eye.z) < (low ? 190 : 420)) pools[c.type].put(M4, c.type === 'auto' ? null : c.c);
       const w = c.type === 'bus' ? 2.5 : c.type === 'auto' ? 1.3 : 1.8; pool3.setMatrixAt(n++, M4.compose(V.set(x, 0.022, z), Q, V2.set(c.len * 1.25, 1, w * 1.45)));
       V2.set(1, 0, 0).applyQuaternion(Q); beams.setMatrixAt(nb++, M4.compose(V.set(x + V2.x * c.len * 0.5, 0.05, z + V2.z * c.len * 0.5), Q, ONE.clone().set(13, 1, 6)));
     });
@@ -123,7 +124,7 @@ function traffic(dt, time, eye) {
   if (hero.visible) { Q.setFromAxisAngle(UP, car.a); pool3.setMatrixAt(n++, M4.compose(V.set(car.x, 0.024, car.z), Q, V2.set(5.2, 1, 2.6))); V2.set(1, 0, 0).applyQuaternion(Q); beams.setMatrixAt(nb++, M4.compose(V.set(car.x + V2.x * 2, 0.06, car.z + V2.z * 2), Q, ONE.clone().set(20, 1, 8))); }
   pool3.count = n; pool3.instanceMatrix.needsUpdate = true; beams.count = nb; beams.instanceMatrix.needsUpdate = true; beams.visible = S.uNight.value > 0.05;
   sigs.forEach((s, i) => { const g = go === (i % 2 ? 'h' : 'h'), y = go === ''; sigC.set(y ? [3, 1.6, 0.1] : g ? [0.1, 3, 0.9] : [3.4, 0.2, 0.1], i * 3); }); sigGeo.attributes.color.needsUpdate = true;
-  train.forEach((g, i) => { const u = g.userData, dir = i ? -1 : 1, stop = XR(1) + P.RD + P.BX / 2; if (u.wait > 0) u.wait -= dt; else { const d = (stop - u.p) * dir, sp = d > 0 && d < 90 ? Math.max(1.2, d * 0.24) : d <= 0 && d > -70 ? Math.min(20, 2 - d * 0.35) : 20; u.p += dir * sp * dt; if (d > 0 && d < 0.6) { u.p = stop + dir * 0.01; u.wait = 7; } if (u.p * dir > W2 + 130) u.p = -(W2 + 130) * dir; } g.position.set(u.p, P.MZ + 0.42, -(P.MY + (i ? 2.1 : -2.1))); });
+  train.forEach((g, i) => { const u = g.userData, dir = i ? -1 : 1, stop = XR(1) + P.RD + P.BX / 2; if (u.wait > 0) u.wait -= dt; else { const d = (stop - u.p) * dir, sp = d > 0 && d < 90 ? Math.max(1.2, d * 0.24) : d <= 0 && d > -70 ? Math.min(20, 2 - d * 0.35) : 20; u.p += dir * sp * dt; if (d > 0 && d < 0.6) { u.p = stop + dir * 0.01; u.wait = 7; } if (u.p * dir > W2 + 130) u.p = -(W2 + 130) * dir; } g.visible = mode !== 'table' || Math.abs(u.p) < W2 - 22; g.position.set(u.p, P.MZ + 0.42, -(P.MY + (i ? 2.1 : -2.1))); });
 }
 
 // ---------- The visitor's own car ----------
@@ -241,7 +242,9 @@ const kit = new XRKit({ renderer, scene, camera, rig, world, height, free, overl
   onStart(m) { mode = m === 'ar' ? 'table' : 'vr'; walker.enabled = orbit.enabled = false; hero.visible = false; document.body.classList.remove('film', 'driving'); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25; if (m === 'ar') { sky.visible = outer.visible = false; land.forEach((o) => { o.visible = false; }); hint({ en: 'Point at a table or the floor, then tap to place the city.', hi: 'फ़ोन को मेज़ या फ़र्श की ओर करें, फिर शहर रखने के लिए टैप करें।' }); } else rig.position.set(PLACES[0].at[0], 0.15, PLACES[0].at[1]); shadowKey = ''; lodAt = 0; },
   onPlaced() { arScale(); glass.visible = true; hint(null); },
   onEnd() { sky.visible = outer.visible = true; land.forEach((o) => { o.visible = true; }); glass.visible = false; renderer.toneMapping = THREE.NoToneMapping; resize(); startWalk(); } });
-const base = new THREE.Mesh(new THREE.BoxGeometry(W2 * 2 + 12, 6, H2 * 2 + 12).translate(0, -3.05, 0), city(std({ ...asphalt, map: null, normalMap: null, roughnessMap: null, color: '#3a3c3e', vertexColors: false }))); base.visible = false; world.add(base);
+const base = new THREE.Group(), slabM = city(std({ ...asphalt, map: null, normalMap: null, roughnessMap: null, color: '#3a3c3e', vertexColors: false }));
+for (const [x0, x1, y0, y1] of [[-W2 - 6, P.rx0, -6, -0.05], [P.rx1, W2 + 6, -6, -0.05], [P.rx0, P.rx1, -6, P.WZ - 0.6]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, H2 * 2 + 12), slabM); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0); base.add(m); }
+base.visible = false; world.add(base);
 const enter = async (m) => { try { await kit.start(m); } catch (err) { console.error(err); hint({ en: 'This did not start. Allow the camera or connect the headset, then try again.', hi: 'शुरू नहीं हुआ। कैमरे की अनुमति दें या हेडसेट जोड़ें, फिर कोशिश करें।' }); setTimeout(() => hint(null), 5000); } };
 function hint(e) { $('hint').hidden = !e; if (e) $('hint').textContent = t(e); }
 document.querySelectorAll('#overlay button, #overlay input').forEach((el) => el.addEventListener('beforexrselect', (e) => e.preventDefault()));
@@ -262,7 +265,7 @@ function resize() { if (renderer.xr.isPresenting) return; const w = innerWidth, 
 addEventListener('resize', resize);
 
 // ---------- Frame ----------
-let last = performance.now(), slow = 0; const eyeW = new THREE.Vector3(), eyeL = new THREE.Vector3(), look = new THREE.Vector3();
+let last = performance.now(); const eyeW = new THREE.Vector3(), eyeL = new THREE.Vector3(), look = new THREE.Vector3();
 function step(dt, now, frame) {
   const time = now / 1000; S.uTime.value = time; const xr = renderer.xr.isPresenting; kit.frame(dt, time, frame);
   if (mode === 'film') runFilm(dt);
@@ -274,12 +277,12 @@ function step(dt, now, frame) {
   } else if (mode === 'air') { if (fly) { fly.t += dt / 3.2; const e = ease(Math.min(1, fly.t)); camera.position.lerpVectors(fly.a, fly.b, e); camera.position.y += Math.sin(e * Math.PI) * 18; camera.quaternion.slerpQuaternions(fly.qa, fly.qb, ease(Math.min(1, fly.t * 1.15))); if (fly.t >= 1) { const p = fly.p; fly = null; startWalk(p); } } else { orbit.target.x = THREE.MathUtils.clamp(orbit.target.x, -W2, W2); orbit.target.z = THREE.MathUtils.clamp(orbit.target.z, -H2, H2); orbit.target.y = Math.max(0, orbit.target.y); orbit.update(); } }
   if (mode !== 'film') hour += (hourTo - hour) * (1 - Math.exp(-dt * 1.4)); if (mode !== 'film' && document.activeElement !== $('hour')) $('hour').value = hourTo;
   hero.visible = mode === 'drive' ? !hood : hero.visible; poseCar(); applyHour(); freshSky();
-  world.updateMatrixWorld(); S.uRoot.value.copy(world.matrixWorld).invert(); camera.updateMatrixWorld(); camera.getWorldPosition(eyeW); eyeL.copy(eyeW).applyMatrix4(S.uRoot.value); S.uEye.value.copy(eyeL); base.visible = mode === 'table';
+  world.updateMatrixWorld(); S.uRoot.value.copy(world.matrixWorld).invert(); camera.updateMatrixWorld(); camera.getWorldPosition(eyeW); eyeL.copy(eyeW).applyMatrix4(S.uRoot.value); S.uEye.value.copy(eyeL); base.visible = mode === 'table'; river.scale.z = base.visible ? (H2 * 2 + 12) / (big * 2) : 1; sigPts.material.size = 0.42 * world.scale.x;
   const wide = mode === 'table' || eyeL.y > 45, c0 = wide ? V.set(0, 0, 0) : eyeL; traffic(dt, time, mode === 'table' ? { x: 0, z: 0 } : eyeL); if (now - lodAt > 350 || lodAt === 0) { lodAt = now; lod(mode === 'table' ? { x: 0, y: 900, z: 0 } : eyeL, wide); } shadows(c0.clone(), wide);
   const box = mode === 'film' && camera.aspect > 1 ? Math.max(0, 0.5 - camera.aspect / 2.39 / 2) : 0; cine.settings.letterbox += (box - cine.settings.letterbox) * Math.min(1, dt * 3);
   if (mode === 'walk' || mode === 'drive') { cine.settings.focus = mode === 'drive' ? 9 : 7; cine.settings.aperture = low ? 0 : 0.0045; if ((now | 0) % 3 === 0) drawMap(); }
   if (xr) renderer.render(scene, camera); else cine.render(scene, camera, time);
 }
 await fontsReady(); initLang($('lang')); ui(); resize(); setMode('film'); $('load').classList.add('done'); setTimeout(() => { $('load').hidden = true; }, 1200);
-renderer.setAnimationLoop((now, frame) => { const raw = (now - last) / 1000; last = now; if (!renderer.xr.isPresenting && document.visibilityState === 'visible') { slow = raw > 0.0235 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 45 && pixelScale > 0.62) { pixelScale *= 0.85; slow = 0; resize(); } } step(Math.min(raw, 0.1), now, frame); });
-window.sample = { stage: { renderer, step: (dt, f = null) => { last += dt * 1000; step(dt, last, f); }, frameFns: [] }, film, startWalk, startDrive, startAir, setMode, car, walker, PLACES, setHour: (h) => { hour = hourTo = h; }, camera, cine, orbit, SHOTS, hoodOn: (v) => { hood = v; }, goTo, world, S };
+run(renderer, { draw: (dt, now, frame) => { last = now; step(dt, now, frame); }, slower: () => { if (pixelScale > 0.62) { pixelScale *= 0.85; resize(); } }, resting: () => mode === 'film' });
+window.sample = { stage: { renderer, step: (dt, f = null) => { last += dt * 1000; step(dt, last, f); }, frameFns: [] }, film, startWalk, startDrive, startAir, setMode, car, walker, PLACES, setHour: (h) => { hour = hourTo = h; }, camera, cine, orbit, SHOTS, kit, hoodOn: (v) => { hood = v; }, goTo, world, S };

@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { run } from '../assets/pace.js';
 import { Cine, Walker } from '../assets/cine.js';
 import { TextPanel, ARPlacer, xrSupport, fontsReady, initLang, i18n, t } from '../assets/common.js';
 import { shared, weather } from './stone.js';
@@ -94,7 +95,7 @@ const mats = {
   trimV: weather(std(trim), { vertexLight: true }), floorV: weather(std(flr), { vertexLight: true }), wallV: weather(std(wall), { vertexLight: true }),
   leaf: weather(std({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 0.25 }), { kind: 'leaf', vertexLight: true }),
   brass: weather(std({ color: '#c08e3e', roughness: 0.30, metalness: 1, envMap: envMetal, envMapIntensity: 0.9 }), { kind: 'plain', vertexLight: true }),
-  gold: weather(std({ color: '#eaa93f', roughness: 0.25, metalness: 1, envMap: envMetal, envMapIntensity: 1.0, side: THREE.DoubleSide, emissive: '#ff9a2e', emissiveIntensity: 0 }), { kind: 'gold', vertexLight: true }),
+  gold: weather(std({ color: '#eaa93f', roughness: 0.25, metalness: 1, envMap: envMetal, envMapIntensity: 1.7, side: THREE.DoubleSide, emissive: '#ff9a2e', emissiveIntensity: 0 }), { kind: 'gold', vertexLight: true }),
 };
 let lotus;
 const treeParts = [];
@@ -150,6 +151,7 @@ const waterFrag = `uniform sampler2D tDiffuse, uNoise; uniform float time, mirro
     vec2 g = vec2(texture2D(uNoise, a + vec2(e, 0.0)).r - texture2D(uNoise, a - vec2(e, 0.0)).r, texture2D(uNoise, a + vec2(0.0, e)).r - texture2D(uNoise, a - vec2(0.0, e)).r) + 0.6 * vec2(texture2D(uNoise, b + vec2(e, 0.0)).g - texture2D(uNoise, b - vec2(e, 0.0)).g, texture2D(uNoise, b + vec2(0.0, e)).g - texture2D(uNoise, b - vec2(0.0, e)).g);
     vec3 n = normalize(vec3(-g.x * 0.16, 1.0, -g.y * 0.16)), v = normalize(vV); float f = 0.03 + 0.97 * pow(1.0 - max(dot(n, v), 0.0), 5.0); f = clamp(f * 1.25 + 0.05, 0.0, 1.0);
     vec3 refl = mix(tint, texture2DProj(tDiffuse, vUvR + vec4(n.x, n.z, 0.0, 0.0) * 0.55 * vUvR.w * 0.35).rgb, mirror);
+    float foot = vP.y < -3.25 ? smoothstep(3.40, 2.95, abs(vP.x)) : smoothstep(4.98, 4.50, length(vP - vec2(0.0, 0.4))); refl *= mix(0.16, 1.0, foot);   // the wall shades the water at its foot
     gl_FragColor = vec4(mix(deep, refl, f), mix(0.80, 1.0, f));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -401,7 +403,7 @@ function resize() {
 addEventListener('resize', resize);
 
 // ---------- Frame ----------
-let last = performance.now(), slow = 0, said = -1;
+let last = performance.now(), said = -1;
 function step(dt, now, frame) {
   const time = now / 1000; shared.uTime.value = time; water.material.uniforms.time.value = time;
   const presenting = renderer.xr.isPresenting;
@@ -431,9 +433,5 @@ await fontsReady(); initLang($('lang')); paint();
 world.updateMatrixWorld(true); aimSun(); cine.bakeSun(scene, SUN, B(0, 20, -3), 27, phone ? 2048 : 4096, [sky, dust, cards, water, fall, birds, land, flame, beam]);
 dust.material.uniforms.sunVP.value = vol.sunVP.value; dust.material.uniforms.tSun.value = vol.tSun.value;
 resize(); startFilm(); $('load').classList.add('done'); setTimeout(() => { $('load').hidden = true; }, 1200);
-renderer.setAnimationLoop((now, frame) => {
-  const raw = (now - last) / 1000; last = now;
-  if (!renderer.xr.isPresenting && document.visibilityState === 'visible') { slow = raw > 0.0235 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 45 && pixelScale > 0.62) { pixelScale *= 0.85; slow = 0; resize(); } }
-  step(Math.min(raw, 0.1), now, frame);
-});
+run(renderer, { draw: (dt, now, frame) => { last = now; step(dt, now, frame); }, slower: () => { if (pixelScale > 0.62) { pixelScale *= 0.85; resize(); } }, resting: () => film.on });
 window.sample = { stage: { renderer, step: (dt, f = null) => { last += dt * 1000; step(dt, last, f); }, frameFns: [] }, film, state, startWalk, startFilm, walker, light, setHour, SHOTS, camera, cine, world, xr, arScale, shared };

@@ -96,6 +96,7 @@ export function weather(mat, { kind = 'stone', vertexLight = false, damp = true 
         ${kind === 'stone' ? `vec3 dom = normalize(vec3(-sign(vLp.x) * 0.35, 0.85, 0.25)); float df = (0.52 + 0.48 * dot(nW, dom)) / (0.52 + 0.48 * dot(nG, dom) + 0.02); bakedRad *= clamp(df, 0.35, 1.9);
         float low = smoothstep(-6.2, -9.6, vLp.y) * smoothstep(-26.0, -28.0, vLp.z);
         if (low * uSunLit > 0.01) { vec2 cp = vLp.xz * 0.34 + vLp.y * vec2(0.21, -0.17); float c1 = texture2D(uNoise, cp + uTime * vec2(0.011, 0.007)).r, c2 = texture2D(uNoise, cp * 1.31 - uTime * vec2(0.008, 0.012)).g; float ca = pow(clamp(1.0 - abs(c1 - c2) * 4.2, 0.0, 1.0), 7.0); bakedRad += uBounce * ca * low * uSunLit * (0.35 + 0.65 * (1.0 - abs(nG.y))) * 0.075; }` : ''}
+        ${kind === 'leaf' ? 'bakedRad *= vec3(0.70, 0.62, 0.34);' : ''}
         irradiance += bakedRad * PI;
         #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )
           float occ = clamp(dot(bakedRad, vec3(0.6, 0.9, 0.5)) * 1.2, ${kind === 'plain' || kind === 'gold' ? '0.8' : '0.02'}, 1.3);
