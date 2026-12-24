@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fire safety trainer in VR</title>
+<meta name="description" content="Sample VR training: respond to an electrical panel fire, choose the right extinguisher and put it out.">
+<link rel="icon" href="../assets/icon.svg">
+<link rel="stylesheet" href="../assets/common.css">
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+</head>
+<body class="stage">
+<canvas id="view" tabindex="0" aria-label="A plant room with an electrical panel on fire, three extinguishers and an alarm point. Press Enter to do the current step; use the arrow keys to aim and hold Space to spray."></canvas>
+<div id="overlay">
+  <header class="topbar">
+    <a href="../" data-hi="सभी नमूने">All samples</a>
+    <h1 data-hi="वीआर में अग्नि सुरक्षा प्रशिक्षण">Fire safety trainer in VR</h1>
+    <button id="lang">हिन्दी</button>
+  </header>
+  <main class="panel">
+    <p class="note" id="step"></p>
+    <h2 id="title"></h2>
+    <p id="text" aria-live="polite"></p>
+    <div class="btns">
+      <button class="btn main" id="start" data-hi="अभ्यास शुरू करें">Start the drill</button>
+      <button class="btn" id="vr" hidden data-hi="वीआर में खोलें">Open in VR</button>
+    </div>
+    <p class="note" data-hi="नमूना प्रोजेक्ट। यह प्रमाणित अग्नि सुरक्षा प्रशिक्षण का विकल्प नहीं है।">Sample project. It does not replace certified fire safety training.</p>
+  </main>
+  <div id="toast" role="status" hidden></div>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

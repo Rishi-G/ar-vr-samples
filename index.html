@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AR and VR sample projects</title>
+<meta name="description" content="Three working AR and VR samples for tourism, safety training and smart cities. They run in the browser with no app to install.">
+<meta property="og:title" content="AR and VR sample projects">
+<meta property="og:description" content="Three working samples for tourism, safety training and smart cities. No app to install.">
+<meta property="og:image" content="https://rishi-g.github.io/ar-vr-samples/assets/heritage.jpg">
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="assets/common.css">
+<style>
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
+  header.top { background: var(--pine); color: #c9d8d0; padding: 24px 0 64px; }
+  .bar { display: flex; justify-content: flex-end; }
+  .bar button { min-height: 42px; padding: 0 16px; border: 1px solid #6f8a7f; border-radius: 4px; background: transparent; color: #f4f7f1; }
+  .intro { display: grid; grid-template-columns: 1fr auto; gap: 48px; align-items: end; margin-top: 40px; }
+  h1 { font-size: clamp(38px, 6vw, 68px); color: #f4f7f1; max-width: 14ch; text-wrap: balance; }
+  .intro p { font-size: 19px; max-width: 54ch; margin-top: 20px; }
+  .qr { display: grid; gap: 10px; width: 168px; font-size: 14px; line-height: 1.4; }
+  .qr img { width: 168px; height: 168px; display: block; }
+  article { display: grid; grid-template-columns: 1.35fr 1fr; gap: 48px; align-items: center; padding: 56px 0; border-bottom: 1px solid var(--line); }
+  article:last-of-type { border-bottom: 0; }
+  article img { width: 100%; height: auto; display: block; border-radius: 6px; }
+  article h2 { font-size: 34px; }
+  article p { margin: 14px 0 0; max-width: 48ch; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 20px 0 24px; font-size: 15px; }
+  dt { font-weight: 700; color: var(--pine); } dd { margin: 0; }
+  .go { display: inline-block; background: var(--orange); color: var(--pine); font-weight: 700; text-decoration: none; padding: 13px 22px; border-radius: 4px; }
+  footer { background: var(--paper-2); padding: 32px 0 48px; }
+  footer p { max-width: 80ch; } footer p + p { margin-top: 10px; }
+  @media (max-width: 820px) { article, .intro { grid-template-columns: 1fr; gap: 24px; } article { padding: 40px 0; } .qr { display: none; } header.top { padding-bottom: 44px; } }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="bar"><button id="lang">हिन्दी</button></div>
+  <div class="intro">
+    <div>
+      <h1 data-hi="एआर और वीआर के नमूने">AR and VR sample projects</h1>
+      <p data-hi="पर्यटन, सुरक्षा प्रशिक्षण और स्मार्ट सिटी के लिए तीन चालू नमूने। ये ब्राउज़र में चलते हैं और कोई ऐप इंस्टॉल नहीं करना पड़ता।">Three working samples for tourism, safety training and smart cities. They run in the browser, in English and Hindi, with no app to install.</p>
+    </div>
+    <div class="qr"><img src="assets/qr.svg" alt="QR code that opens this page" width="168" height="168"><span data-hi="एआर देखने के लिए फ़ोन से स्कैन करें।">Scan with a phone to try the AR.</span></div>
+  </div>
+</div></header>
+<main class="wrap">
+  <article>
+    <img src="assets/heritage.jpg" width="1200" height="750" alt="Sandstone pavilion with a white marble dome, shown with its numbered parts">
+    <div>
+      <h2 data-hi="एआर में विरासत गाइड">Heritage guide in AR</h2>
+      <p data-hi="मंडप को अपने फ़र्श या मेज़ पर रखें, उसके भाग अलग करें और हर भाग के बारे में सुनें।">Place a pavilion on the floor or a table, pull its parts apart and listen to what each one does.</p>
+      <dl><dt data-hi="उपयोग">For</dt><dd data-hi="पर्यटन, संग्रहालय, शिक्षा">Tourism, museums, education</dd><dt data-hi="डिवाइस">Runs on</dt><dd data-hi="Android फ़ोन, iPhone, एआर हेडसेट, कंप्यूटर">Android phone, iPhone, AR headset, computer</dd></dl>
+      <a class="go" href="heritage-ar/" data-hi="विरासत गाइड खोलें">Open the heritage guide</a>
+    </div>
+  </article>
+  <article>
+    <img src="assets/safety.jpg" width="1200" height="750" alt="Plant room with an electrical panel on fire and an extinguisher spraying at the base of the flames">
+    <div>
+      <h2 data-hi="वीआर में अग्नि सुरक्षा प्रशिक्षण">Fire safety trainer in VR</h2>
+      <p data-hi="अलार्म बजाएँ, सही अग्निशामक चुनें और बिजली के पैनल की आग बुझाएँ। अंत में समय और गलतियाँ दिखती हैं।">Raise the alarm, choose the right extinguisher and put out an electrical panel fire. It reports your time and mistakes at the end.</p>
+      <dl><dt data-hi="उपयोग">For</dt><dd data-hi="पीएसयू, उद्योग, रक्षा, कौशल प्रशिक्षण">PSUs, industry, defence, skill training</dd><dt data-hi="डिवाइस">Runs on</dt><dd data-hi="वीआर हेडसेट, कंप्यूटर, फ़ोन">VR headset, computer, phone</dd></dl>
+      <a class="go" href="safety-vr/" data-hi="अभ्यास खोलें">Open the fire drill</a>
+    </div>
+  </article>
+  <article>
+    <img src="assets/city.jpg" width="1200" height="750" alt="3D city model with green cylinders showing how full each car park is">
+    <div>
+      <h2 data-hi="स्मार्ट सिटी ट्विन">Smart city twin</h2>
+      <p data-hi="पार्किंग, हवा, पानी और बिजली का डेटा 3D शहर पर देखें और दिन का समय बदलकर बदलाव समझें।">See parking, air quality, water and power on a 3D city, then move the clock to watch the day change.</p>
+      <dl><dt data-hi="उपयोग">For</dt><dd data-hi="स्मार्ट सिटी, नगर निगम, कंट्रोल रूम">Smart cities, municipal bodies, control rooms</dd><dt data-hi="डिवाइस">Runs on</dt><dd data-hi="Android फ़ोन, एआर और वीआर हेडसेट, कंप्यूटर">Android phone, AR and VR headsets, computer</dd></dl>
+      <a class="go" href="city-twin/" data-hi="शहर खोलें">Open the city twin</a>
+    </div>
+  </article>
+</main>
+<footer><div class="wrap">
+  <p data-hi="ये प्रदर्शन के लिए बनाए गए नमूने हैं, किसी ग्राहक का काम नहीं। मंडप, शहर और सारा डेटा काल्पनिक है।">These are samples built for demonstration, not client work. The pavilion, the city and all data are invented.</p>
+  <p><span data-hi="Three.js और WebXR से बनाया गया।">Built with Three.js and WebXR.</span> <a href="https://github.com/Rishi-G/ar-vr-samples" data-hi="कोड देखें">View the code</a></p>
+</div></footer>
+<script type="module" src="assets/landing.js"></script>
+</body>
+</html>

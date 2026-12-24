@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Smart city twin in AR and VR</title>
+<meta name="description" content="Sample smart city twin: view parking, air quality, water and energy on a 3D city, on a desk in AR or in a headset.">
+<link rel="icon" href="../assets/icon.svg">
+<link rel="stylesheet" href="../assets/common.css">
+<style>
+  .legend { display: grid; gap: 4px; font-size: 14px; }
+  .legend i { height: 12px; border-radius: 2px; }
+  .legend div { display: flex; justify-content: space-between; }
+  .figure { font: 700 40px/1 var(--head); color: var(--pine); }
+</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+</head>
+<body class="stage">
+<canvas id="view" aria-label="3D model of a city district with a river, a metro line, buildings and moving traffic"></canvas>
+<div id="overlay">
+  <header class="topbar">
+    <a class="desktop-only" href="../" data-hi="सभी नमूने">All samples</a>
+    <h1 data-hi="स्मार्ट सिटी ट्विन">Smart city twin</h1>
+    <button id="lang">हिन्दी</button>
+    <button id="exit" hidden data-hi="बंद करें">Exit AR</button>
+  </header>
+  <main class="panel">
+    <div class="btns" id="layers"></div>
+    <h2 id="title"></h2>
+    <p class="figure" id="figure"></p>
+    <p id="text" aria-live="polite"></p>
+    <div class="legend" id="legend"><i id="ramp"></i><div><span id="lo"></span><span id="hi"></span></div></div>
+    <label class="range"><span><b data-hi="समय">Time of day</b><output id="clock"></output></span><input id="hour" type="range" min="0" max="23.5" step="0.5" value="9"></label>
+    <div class="btns">
+      <button class="btn main" id="ar" hidden data-hi="मेज़ पर रखें">Place on a table</button>
+      <button class="btn" id="vr" hidden data-hi="वीआर में खोलें">Open in VR</button>
+      <button class="btn" id="move" hidden data-hi="जगह बदलें">Move it</button>
+    </div>
+    <p class="note desktop-only" data-hi="नमूना प्रोजेक्ट। यह शहर और इसका सारा डेटा काल्पनिक है।">Sample project. The city and all its data are simulated.</p>
+  </main>
+  <div id="toast" role="status" hidden></div>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
