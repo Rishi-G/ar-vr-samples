@@ -3,32 +3,61 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Fire safety trainer in VR</title>
-<meta name="description" content="Sample VR training: respond to an electrical panel fire, choose the right extinguisher and put it out.">
+<title>Fire safety trainer</title>
+<meta name="description" content="Put out an electrical fire: raise the alarm, choose the right extinguisher and use it. On screen, in a headset, or in your own room through a phone.">
+<meta property="og:image" content="https://rishi-g.github.io/ar-vr-samples/assets/fire.jpg">
 <link rel="icon" href="../assets/icon.svg">
 <link rel="stylesheet" href="../assets/common.css">
+<link rel="stylesheet" href="../assets/film.css">
+<link rel="stylesheet" href="fire.css">
 <script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
 </head>
-<body class="stage">
-<canvas id="view" tabindex="0" aria-label="A plant room with an electrical panel on fire, three extinguishers and an alarm point. Press Enter to do the current step; use the arrow keys to aim and hold Space to spray."></canvas>
+<body class="film">
+<video id="cam" playsinline muted hidden></video>
+<canvas id="view" tabindex="0" aria-label="A switch room with an electrical cabinet on fire, three extinguishers and an alarm button. Press Enter to do the current step; use the arrow keys to aim and hold Space to spray."></canvas>
 <div id="overlay">
-  <header class="topbar">
-    <a href="../" data-hi="सभी नमूने">All samples</a>
-    <h1 data-hi="वीआर में अग्नि सुरक्षा प्रशिक्षण">Fire safety trainer in VR</h1>
+  <header class="top">
+    <a class="flat" href="../" data-hi="सभी नमूने">All samples</a>
+    <button id="mute" class="space">Sound on</button>
     <button id="lang">हिन्दी</button>
   </header>
-  <main class="panel">
-    <p class="note" id="step"></p>
-    <h2 id="title"></h2>
-    <p id="text" aria-live="polite"></p>
-    <div class="btns">
-      <button class="btn main" id="start" data-hi="अभ्यास शुरू करें">Start the drill</button>
-      <button class="btn" id="vr" hidden data-hi="वीआर में खोलें">Open in VR</button>
-    </div>
-    <p class="note" data-hi="नमूना प्रोजेक्ट। यह प्रमाणित अग्नि सुरक्षा प्रशिक्षण का विकल्प नहीं है।">Sample project. It does not replace certified fire safety training.</p>
-  </main>
-  <div id="toast" role="status" hidden></div>
+  <section class="title">
+    <h1 data-hi="अग्नि सुरक्षा अभ्यास">Fire safety trainer</h1>
+    <p data-hi="बिजली के पैनल में आग लगी है। अलार्म बजाइए, सही अग्निशामक चुनिए और आग बुझाइए।">The electrical panel is on fire. Raise the alarm, pick the right extinguisher and put it out.</p>
+  </section>
+  <section id="task" aria-live="polite" hidden>
+    <h2 id="tTitle"></h2>
+    <p id="tText"></p>
+    <div id="gauge" hidden><span data-hi="बची हुई गैस">Gas left</span><div><i id="left"></i></div></div>
+  </section>
+  <p id="hint" role="status" hidden></p>
+  <div id="cross" hidden></div>
+  <nav class="dock">
+    <button id="start" class="main flat" data-hi="अभ्यास शुरू करें">Start the drill</button>
+    <button id="ar" class="flat" hidden data-hi="मेरे कमरे में करें (AR)">Do it in my room (AR)</button>
+    <button id="vr" class="flat" hidden data-hi="वीआर में करें">Enter VR</button>
+    <button id="phone" class="flat" hidden data-hi="फ़ोन पर करें">Do it on a phone</button>
+    <button id="film" class="flat" hidden data-hi="फ़िल्म देखें">Play the film</button>
+    <button id="redo" class="main aronly" hidden data-hi="फिर से करें">Try again</button>
+    <button id="again" class="aronly" data-hi="जगह बदलें">Move it</button>
+    <button id="exit" class="aronly" data-hi="बंद करें">Exit</button>
+  </nav>
+  <p class="foot" data-hi="नमूना। यह प्रमाणित अग्नि प्रशिक्षण का विकल्प नहीं है।">Sample. It does not replace certified fire training.</p>
 </div>
+<dialog id="qr">
+  <img src="assets/qr.svg" width="260" height="260" alt="Code that opens this page on a phone">
+  <div>
+    <h2 data-hi="फ़ोन पर अपने कमरे में">In your own room, on a phone</h2>
+    <ol>
+      <li data-hi="फ़ोन के कैमरे से यह कोड स्कैन करें।">Scan this code with the phone's camera.</li>
+      <li data-hi="“मेरे कमरे में करें” दबाएँ और कैमरे की अनुमति दें।">Press “Do it in my room” and allow the camera.</li>
+      <li data-hi="फ़र्श की ओर देखें और टैप करके पैनल रखें।">Look at the floor and tap to put the cabinet there.</li>
+      <li data-hi="अलार्म, फिर CO₂ पर टैप करें। आग की जड़ पर निशाना लगाकर स्क्रीन दबाए रखें।">Tap the alarm, then the CO₂. Aim at the base of the fire and hold the screen.</li>
+    </ol>
+    <button id="qrClose" class="btn" data-hi="ठीक है">Done</button>
+  </div>
+</dialog>
+<div id="load"><p data-hi="कमरा तैयार हो रहा है">Opening the switch room</p><div><i id="bar"></i></div></div>
 <script type="module" src="main.js"></script>
 </body>
 </html>

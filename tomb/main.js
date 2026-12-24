@@ -436,4 +436,4 @@ renderer.setAnimationLoop((now, frame) => {
   if (!renderer.xr.isPresenting && document.visibilityState === 'visible') { slow = raw > 0.0235 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 45 && pixelScale > 0.62) { pixelScale *= 0.85; slow = 0; resize(); } }
   step(Math.min(raw, 0.1), now, frame);
 });
-window.sample = { stage: { renderer, step: (dt) => { last += dt * 1000; step(dt, last, null); }, frameFns: [] }, film, state, startWalk, startFilm, walker, light, setHour, SHOTS, camera, cine, world, xr, arScale, shared };
+window.sample = { stage: { renderer, step: (dt, f = null) => { last += dt * 1000; step(dt, last, f); }, frameFns: [] }, film, state, startWalk, startFilm, walker, light, setHour, SHOTS, camera, cine, world, xr, arScale, shared };

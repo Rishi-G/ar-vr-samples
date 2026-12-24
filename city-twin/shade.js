@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 
 export const S = {
-  uGround: { value: null }, uRect: { value: new THREE.Vector4() }, uSky: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() }, uNight: { value: 0 }, uHour: { value: 12 }, uTime: { value: 0 },
+  uGround: { value: null }, uRect: { value: new THREE.Vector4() }, uTop: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() }, uNight: { value: 0 }, uHour: { value: 12 }, uTime: { value: 0 },
   uLampC: { value: new THREE.Color(1, 0.62, 0.3) }, uRoot: { value: new THREE.Matrix4() }, uSunC: { value: new THREE.Color() }, uSunD: { value: new THREE.Vector3(0, 1, 0) }, uHaze: { value: new THREE.Color() }, uHazeD: { value: 0.0022 }, uEye: { value: new THREE.Vector3() }, uWet: { value: 0 },
 };
-const HEAD = `uniform sampler2D uGround; uniform vec4 uRect; uniform vec3 uSky, uBounce, uLampC, uSunC, uSunD, uHaze, uEye; uniform float uNight, uHour, uTime, uHazeD, uWet; varying vec3 vCp; varying float vAO;
+const HEAD = `uniform sampler2D uGround; uniform vec4 uRect; uniform vec3 uTop, uSky, uBounce, uLampC, uSunC, uSunD, uHaze, uEye; uniform float uNight, uHour, uTime, uHazeD, uWet; varying vec3 vCp; varying float vAO;
   vec3 gmap(vec3 p){ return texture2D(uGround, vec2((p.x - uRect.x) / uRect.z, (-p.z - uRect.y) / uRect.w)).rgb; }
   float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   vec3 cityLight(vec3 p, vec3 n){
@@ -55,9 +55,9 @@ export function city(mat, kind = 'solid') {
           else rc = wallC * 0.82;
           rc *= 0.45 + 0.55 * exp(-q.z * 0.18);
           float cur = sd.b * 0.9, cx = fract((uvm.x + sd.r * 1.7) / room.x); float drape = step(cx, 0.10 + 0.22 * step(0.4, cur)) + step(0.90 - 0.25 * step(0.6, cur), cx); vec3 dc = mix(vec3(0.62, 0.52, 0.38), vec3(0.42, 0.18, 0.14), step(0.7, sd.g)) * (0.75 + 0.25 * sin(uvm.x * 38.0)); rc = mix(rc, dc * 0.8, clamp(drape, 0.0, 1.0));
-          float late = smoothstep(17.5, 20.0, uHour) * (1.0 - smoothstep(22.0, 24.0, uHour) * 0.55) + (1.0 - smoothstep(4.5, 6.8, uHour)) * 0.35; float on = step(1.0 - late * 0.72, fract(sd.r * 7.31 + sd.g * 3.17)); vec3 glow = mix(vec3(1.0, 0.68, 0.36), vec3(0.86, 0.94, 1.0), step(0.72, sd.b));
-          vec3 inside = rc * (glow * on * 0.95 * uNight + (uSky * 0.16 + uSunC * 0.006) * (1.0 - uNight * 0.9));
-          float F = 0.05 + 0.95 * pow(1.0 - clamp(-dot(N, V), 0.0, 1.0), 5.0); vec3 R = reflect(V, N); float hz = smoothstep(-0.02, 0.22, R.y + 0.10 * (h1(floor(vec2(atan(R.x, R.z) * 14.0, 0.0))) - 0.5)); vec3 sk = mix(uSky * 0.32 + uBounce * 0.12, uHaze * 0.55 + uSky * 0.55, hz); sk += uSunC * 0.55 * pow(max(dot(R, uSunD), 0.0), 420.0) * 12.0 + uSunC * 0.05 * pow(max(dot(R, uSunD), 0.0), 9.0);
+          float late = smoothstep(17.5, 20.0, uHour) * (1.0 - smoothstep(22.0, 24.0, uHour) * 0.55) + (1.0 - smoothstep(4.5, 6.8, uHour)) * 0.35; float on = step(1.0 - late * 0.50, fract(sd.r * 7.31 + sd.g * 3.17)); vec3 glow = mix(vec3(1.0, 0.68, 0.36), vec3(0.86, 0.94, 1.0), step(0.72, sd.b));
+          vec3 inside = rc * (glow * on * (0.45 + 0.75 * h1(floor(sd.rg * 40.0 + 0.5))) * uNight + (uSky * 0.16 + uSunC * 0.006) * (1.0 - uNight * 0.9));
+          float F = 0.05 + 0.95 * pow(1.0 - clamp(-dot(N, V), 0.0, 1.0), 5.0); vec3 R = reflect(V, N); float hz = smoothstep(-0.02, 0.22, R.y + 0.10 * (h1(floor(vec2(atan(R.x, R.z) * 14.0, 0.0))) - 0.5)); vec3 sk = mix(uSky * 0.28 + uBounce * 0.10, mix(uHaze * 0.42 + uTop * 0.75, uTop * 1.5, smoothstep(0.02, 0.5, R.y)), hz); sk += uSunC * 0.55 * pow(max(dot(R, uSunD), 0.0), 420.0) * 12.0 + uSunC * 0.05 * pow(max(dot(R, uSunD), 0.0), 9.0);
           float ripple = 0.92 + 0.16 * h1(floor(uvm / vec2(1.55, 2.95)) + sd.rg); totalEmissiveRadiance = inside * (1.0 - F) * vec3(0.80, 0.90, 0.88) * (0.55 + 0.45 * vAO) + sk * clamp(F * 1.35 + 0.20, 0.0, 1.0) * ripple; diffuseColor.rgb = vec3(0.004);
         }`);
     if (kind === 'lamp') f = f.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * mix(0.35, 5.0, uNight); diffuseColor.rgb *= 0.6;');
