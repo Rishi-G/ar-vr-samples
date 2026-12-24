@@ -84,7 +84,7 @@ export class Cine {
     }, `varying vec2 vUv; uniform sampler2D t, tBloom; uniform float time, exposure, bloom, vig, grain, box, fade, asp, con, sat; uniform vec3 sh, hi;
       vec3 aces(vec3 v){ v = mat3(0.59719,0.07600,0.02840, 0.35458,0.90834,0.13383, 0.04823,0.01566,0.83777) * v; vec3 a = v * (v + 0.0245786) - 0.000090537, b = v * (0.983729 * v + 0.4329510) + 0.238081; return clamp(mat3(1.60475,-0.10208,-0.00327, -0.53108,1.10813,-0.07276, -0.07367,-0.00605,1.07602) * (a / b), 0.0, 1.0); }
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + time) * 43758.5453); }
-      void main(){ vec2 q = vUv - 0.5; float r2 = dot(q * vec2(asp * 0.75, 1.0), q * vec2(asp * 0.75, 1.0)); vec2 ca = q * r2 * 0.0035;
+      void main(){ vec2 q = vUv - 0.5; float r2 = dot(q * vec2(asp * 0.75, 1.0), q * vec2(asp * 0.75, 1.0)); vec2 ca = q * r2 * 0.0012;
         vec3 c = vec3(texture2D(t, vUv + ca).r, texture2D(t, vUv).g, texture2D(t, vUv - ca).b);
         c = mix(c, texture2D(tBloom, vUv).rgb, 0.0) + texture2D(tBloom, vUv).rgb * bloom; c *= exposure * (1.0 - vig * smoothstep(0.05, 0.75, r2) * 1.4);
         c = aces(c * 1.35); float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c *= mix(sh, hi, smoothstep(0.05, 0.75, l)); c = mix(vec3(l), c, sat); c = clamp((c - 0.18) * con + 0.18, 0.0, 1.0);

@@ -20,7 +20,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.xr.enabled = true;
 renderer.xr.setFoveation(1);
-let pixelScale = phone ? Math.min(devicePixelRatio, 1.6) * 0.8 : Math.min(devicePixelRatio, 1.5);
+let pixelScale = phone ? Math.min(devicePixelRatio, 1.6) * 0.8 : Math.min(devicePixelRatio, 1.5, Math.max(1, 1920 / innerWidth));
 renderer.setPixelRatio(pixelScale);
 const scene = new THREE.Scene();
 const world = new THREE.Group();                             // scaled and moved in AR
@@ -83,15 +83,18 @@ const envScene = new THREE.Scene(); envScene.add(sky.clone());
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envDay = pmrem.fromScene(envScene, 0.02).texture;
 scene.environment = envDay;
+// Metal is lit like a studio subject: a few warm cards in the dark, so gold and brass always read as metal.
+const studio = new THREE.Scene(); { const card = (c, i, x, y, z, w, h) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); studio.add(m); }; studio.add(new THREE.Mesh(new THREE.SphereGeometry(9, 16, 12), new THREE.MeshBasicMaterial({ color: '#7a5a38', side: THREE.BackSide }))); card('#ffe2b4', 9, 0.5, 5, 0.5, 3, 3); card('#ffa860', 3.2, -4, 0.6, 2, 1.2, 4); card('#ffa860', 3.2, 4, 0.2, -1, 1.2, 4); card('#7fa0b8', 1.4, 0, 1.5, -5, 5, 2); card('#ff8a3c', 1.6, 0, -3.4, 2, 4, 1.4); }
+const envMetal = pmrem.fromScene(studio, 0.03).texture;
 
 const std = (o) => new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...o });
 const mats = {
   wall: weather(std(wall)), floor: weather(std(flr)), trim: weather(std(trim)),
-  rock: weather(std(rock), { vertexLight: true }), bark: weather(std(bark), { kind: 'plain', vertexLight: true }),
+  rock: weather(std({ ...rock, normalScale: new THREE.Vector2(0.4, -0.4) }), { vertexLight: true }), bark: weather(std(bark), { kind: 'plain', vertexLight: true }),
   trimV: weather(std(trim), { vertexLight: true }), floorV: weather(std(flr), { vertexLight: true }), wallV: weather(std(wall), { vertexLight: true }),
-  leaf: weather(std({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.55 }), { kind: 'leaf', vertexLight: true }),
-  brass: weather(std({ color: '#b98a3c', roughness: 0.32, metalness: 1 }), { kind: 'plain', vertexLight: true }),
-  gold: weather(std({ color: '#d99a35', roughness: 0.27, metalness: 0.94, side: THREE.DoubleSide, emissive: '#ff9a2e', emissiveIntensity: 0 }), { kind: 'plain', vertexLight: true }),
+  leaf: weather(std({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 0.25 }), { kind: 'leaf', vertexLight: true }),
+  brass: weather(std({ color: '#c08e3e', roughness: 0.30, metalness: 1, envMap: envMetal, envMapIntensity: 0.9 }), { kind: 'plain', vertexLight: true }),
+  gold: weather(std({ color: '#eaa93f', roughness: 0.25, metalness: 1, envMap: envMetal, envMapIntensity: 1.0, side: THREE.DoubleSide, emissive: '#ff9a2e', emissiveIntensity: 0 }), { kind: 'gold', vertexLight: true }),
 };
 let lotus;
 const treeParts = [];
@@ -124,7 +127,7 @@ trees.colorSpace = THREE.SRGBColorSpace; trees.anisotropy = 4;
 const cards = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.47, 0), new THREE.ShaderMaterial({
   transparent: false, side: THREE.DoubleSide, uniforms: { map: { value: trees }, night: { value: 0 } },
   vertexShader: 'attribute float cell; varying vec2 vUv; varying float vD; void main(){ vUv = vec2((uv.x + cell) / 3.0, uv.y); vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
-  fragmentShader: `uniform sampler2D map; uniform float night; varying vec2 vUv; varying float vD; void main(){ vec4 c = texture2D(map, vUv); if (c.a < 0.5) discard; vec3 k = c.rgb * 1.5; k = mix(k, vec3(0.86, 0.78, 0.62), 1.0 - exp(-vD * 0.013)); gl_FragColor = vec4(mix(k, k * vec3(0.045, 0.06, 0.09), night), 1.0);
+  fragmentShader: `uniform sampler2D map; uniform float night; varying vec2 vUv; varying float vD; void main(){ vec4 c = texture2D(map, vUv); if (c.a < 0.5) discard; vec3 k = c.rgb * 1.05; k = mix(k, vec3(0.60, 0.60, 0.52), 1.0 - exp(-vD * 0.008)); gl_FragColor = vec4(mix(k, k * vec3(0.045, 0.06, 0.09), night), 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }` }), 110);
@@ -133,7 +136,7 @@ const land = new THREE.Mesh(new THREE.RingGeometry(1, 190, 64, 6).rotateX(-Math.
 land.position.set(0, -0.06, -17);
 function weatherGround() {
   return new THREE.ShaderMaterial({ uniforms: { uNoise: shared.uNoise, night: { value: 0 } }, vertexShader: 'varying vec3 p; varying float vD; void main(){ p = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
-    fragmentShader: `uniform sampler2D uNoise; uniform float night; varying vec3 p; varying float vD; void main(){ if (abs(p.x) < 10.9 && p.z > -28.0 && p.z < 25.9) discard; vec4 a = texture2D(uNoise, p.xz * 0.03), b = texture2D(uNoise, p.xz * 0.21); vec3 c = mix(vec3(0.30, 0.235, 0.135), vec3(0.105, 0.135, 0.040), smoothstep(0.35, 0.65, a.r * 0.6 + b.g * 0.4)) * (0.6 + 0.8 * b.b); c *= 1.5; c = mix(c, vec3(0.86, 0.78, 0.62), 1.0 - exp(-vD * 0.013)); gl_FragColor = vec4(mix(c, c * vec3(0.045, 0.06, 0.09), night), 1.0);
+    fragmentShader: `uniform sampler2D uNoise; uniform float night; varying vec3 p; varying float vD; void main(){ if (abs(p.x) < 10.9 && p.z > -28.0 && p.z < 25.9) discard; vec4 a = texture2D(uNoise, p.xz * 0.03), b = texture2D(uNoise, p.xz * 0.21); vec3 c = mix(vec3(0.30, 0.235, 0.135), vec3(0.105, 0.135, 0.040), smoothstep(0.35, 0.65, a.r * 0.6 + b.g * 0.4)) * (0.6 + 0.8 * b.b); c *= 1.5; c = mix(c, vec3(0.60, 0.60, 0.52), 1.0 - exp(-vD * 0.008)); gl_FragColor = vec4(mix(c, c * vec3(0.045, 0.06, 0.09), night), 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }` });
@@ -177,7 +180,7 @@ const dust = new THREE.Points(new THREE.BufferGeometry().setAttribute('position'
   fragmentShader: 'varying float vA; varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC * vA * smoothstep(1.0, 0.1, d) * 0.9, 1.0); }' }));
 dust.frustumCulled = false; dust.renderOrder = 7; scene.add(dust);
 
-const FALL = 70, fall = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.09, 0.055), std({ color: '#7d5a22', side: THREE.DoubleSide, roughness: 0.7 }), FALL);
+const FALL = 70, fall = new THREE.InstancedMesh(new THREE.CircleGeometry(0.028, 5).scale(1.5, 0.8, 1), std({ color: '#7d5a22', side: THREE.DoubleSide, roughness: 0.7 }), FALL);
 const fallP = Array.from({ length: FALL }, (_, i) => ({ x: (Math.random() - 0.5) * 6.6, z: -(i % 2 ? 29 + Math.random() * 9 : 9 + Math.random() * 14), o: Math.random(), s: 0.05 + Math.random() * 0.05, r: Math.random() * 6 })); fall.frustumCulled = false; world.add(fall);
 const birds = new THREE.InstancedMesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.16, 0, 0, -0.14, 0.42, 0, 0, 0, 0, 0.16, -0.42, 0, 0, 0, 0, -0.14, 0.05, 0, -0.12, 0, 0, -0.34, -0.05, 0, -0.12], 3)), new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { time: shared.uTime, night: { value: 0 } }, vertexShader: 'uniform float time; void main(){ float k = float(gl_InstanceID); vec3 p = position; p.y += abs(p.x) * 0.9 * sin(time * (8.0 + mod(k, 3.0)) + k * 1.7) * smoothstep(-0.2, 0.7, sin(time * 0.6 + k)); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0); }', fragmentShader: 'uniform float night; void main(){ gl_FragColor = vec4(vec3(0.05, 0.045, 0.04) * (1.0 - night), 1.0); }' }), 16);
 birds.frustumCulled = false; outside.add(birds);
@@ -194,24 +197,24 @@ const C1 = new THREE.Color(), C2 = new THREE.Color();
 const vol = cine.mVol.uniforms;
 function applyLight(time) {
   const h = state.hour, day = 1 - THREE.MathUtils.smoothstep(h, 0.15, 0.75), dusk = Math.exp(-(((h - 0.45) / 0.18) ** 2)), xr = renderer.xr.isPresenting;
-  sun.color.set('#ffdfb4').lerp(C1.set('#ff9a55'), Math.min(1, h * 2)).lerp(C2.set('#8fb0e0'), THREE.MathUtils.smoothstep(h, 0.7, 1));
+  sun.color.set('#ffdfb4').lerp(C1.set('#ffb684'), Math.min(1, h * 2)).lerp(C2.set('#8fb0e0'), THREE.MathUtils.smoothstep(h, 0.7, 1));
   sun.intensity = 6.2 * day + 0.30 * THREE.MathUtils.smoothstep(h, 0.75, 1);
   shared.uBounce.value.copy(sun.color).multiplyScalar((sun.intensity / 5) * 4.6);
-  shared.uSky.value.setRGB(0.62, 0.80, 1.08).multiplyScalar(2.5 * day + 0.03).add(C1.setRGB(0.55, 0.30, 0.26).multiplyScalar(dusk * 0.9)).add(C2.setRGB(0.09, 0.15, 0.30).multiplyScalar(h));
+  shared.uSky.value.setRGB(0.62, 0.80, 1.08).multiplyScalar(2.5 * day + 0.03).add(C1.setRGB(0.55, 0.30, 0.26).multiplyScalar(dusk * 0.7)).add(C2.setRGB(0.24, 0.38, 0.70).multiplyScalar(h));
   shared.uSunLit.value = day; shared.uSunDir.value.copy(SUN); shared.uEnvK.value = 0.12 + 0.88 * day;
   const fl = (i) => 0.86 + 0.10 * Math.sin(time * 7.3 + i * 5) + 0.07 * Math.sin(time * 13.7 + i * 9), L = state.lamp.map((v, i) => v * fl(i)), k = 0.55 + 0.45 * h;
-  shared.uLand.value.set(L[0], L[1], L[2]).multiplyScalar(0.34 * k); shared.uCham.value = (L[3] * 0.75 + state.open * 0.35) * 0.42 * k;
+  shared.uLand.value.set(L[0], L[1], L[2]).multiplyScalar(0.62 * k); shared.uCham.value = (L[3] * 0.75 + state.open * 0.45) * 1.25 * k;
   flame.material.uniforms.on.value.set([L[0], L[0], L[1], L[1], L[2], L[2], L[3], L[3]]);
-  mats.gold.emissiveIntensity = state.open * (0.30 + 0.08 * Math.sin(time * 1.7)) + 0.012;
+  mats.gold.emissiveIntensity = state.open * (0.62 + 0.12 * Math.sin(time * 1.7)) + 0.012;
   for (const m of [sky.material, cards.material, land.material, dust.material, birds.material]) m.uniforms.night.value = h > 0 ? THREE.MathUtils.smoothstep(h, 0.25, 0.95) : 0;
   torch.intensity = walkMode && !xr ? 5.5 * THREE.MathUtils.smoothstep(h, 0.5, 0.95) * fl(3) : 0;
   water.material.uniforms.tint.value.setRGB(0.10 * day + 0.01, 0.12 * day + 0.012, 0.10 * day + 0.014);
   beam.material.uniforms.k.value = day; 
-  const s = cine.settings; s.fogDensity = 0.013 + 0.012 * h; s.sunScatter = 1; vol.sunCol.value.copy(sun.color).multiplyScalar(sun.intensity * 0.62);
-  s.ambientScatter.setRGB(0.040, 0.050, 0.055).multiplyScalar(day).add(C1.setRGB(0.006, 0.010, 0.018).multiplyScalar(h)); s.exposure = 1.18 + 0.55 * h; s.threshold = 1.1;
+  const s = cine.settings; s.scatterTop = 1.5; s.fogDensity = 0.013 + 0.012 * h; s.sunScatter = 1; vol.sunCol.value.copy(sun.color).multiplyScalar(sun.intensity * 0.62);
+  s.ambientScatter.setRGB(0.040, 0.050, 0.055).multiplyScalar(day).add(C1.setRGB(0.006, 0.010, 0.018).multiplyScalar(h)); s.exposure = 1.18 + 0.95 * h; s.threshold = 1.1;
   s.shadowTint.set(0.95 - 0.05 * h, 1.0, 1.07 + 0.08 * h); s.lightTint.set(1.05, 1.0, 0.93);
-  vol.lampN.value = 8; FLAMES.forEach((p, i) => { vol.lampP.value[i].copy(p); vol.lampC.value[i].setRGB(1, 0.46, 0.15).multiplyScalar(L[i >> 1] * 0.5); });
-  if (state.open > 0.01) { vol.lampN.value = 8; vol.lampP.value[7].copy(B(0, 34, -8.3)); vol.lampC.value[7].setRGB(1, 0.66, 0.24).multiplyScalar(state.open * 1.3); }
+  vol.lampN.value = 8; FLAMES.forEach((p, i) => { vol.lampP.value[i].copy(p); vol.lampC.value[i].setRGB(1, 0.56, 0.24).multiplyScalar(L[i >> 1] * 0.42); });
+  if (state.open > 0.01) { vol.lampN.value = 8; vol.lampP.value[7].copy(B(0, 34, -8.3)); vol.lampC.value[7].setRGB(1, 0.66, 0.24).multiplyScalar(state.open * 0.8); }
 }
 const DUSK = [0, 0.22, 0.42, 0.66, 1];
 function light(group) {
@@ -269,7 +272,7 @@ const SHOTS = [
   { d: 9, a: [B(1.0, 23.4, -8.1), B(0.62, 27.4, -8.55)], l: [B(-0.1, 34, -7.7), B(-0.05, 34, -8.2)], fov: [50, 46], ap: 0.010, hour: [0.02, 0.05], lamps: 0, fx: 8 },
   { d: 7, orbit: [B(0, 34, -8.42), 2.35, 2.5, 3.6, 0.34], fov: [34, 32], ap: 0.040, hour: [0.05, 0.05], lamps: 0 },
   { d: 9, a: [B(2.3, 37.3, -9.25), B(1.5, 36.6, -8.55)], l: [B(-0.7, 22, -4.8), B(-0.5, 22, -4.2)], fov: [66, 62], ap: 0.005, hour: [0.12, 0.72], lamps: 3, fx: 9 },
-  { d: 8, a: [B(-1.9, 29.6, -8.95), B(-1.05, 30.4, -8.75)], l: [B(0.25, 34, -8.5), B(0.1, 34, -8.35)], fov: [44, 40], ap: 0.014, hour: [0.85, 1], lamps: 4, open: 1 },
+  { d: 8, a: [B(-0.35, 28.6, -8.55), B(-0.12, 30.7, -8.45)], l: [B(0.05, 34, -8.55), B(0.02, 34, -8.35)], fov: [46, 42], ap: 0.014, hour: [0.85, 1], lamps: 4, open: 1 },
 ];
 const film = { on: false, i: 0, t: 0 };
 const eye = new THREE.Vector3(), aim = new THREE.Vector3(), ease = (x) => x * x * (3 - 2 * x);
@@ -430,7 +433,7 @@ dust.material.uniforms.sunVP.value = vol.sunVP.value; dust.material.uniforms.tSu
 resize(); startFilm(); $('load').classList.add('done'); setTimeout(() => { $('load').hidden = true; }, 1200);
 renderer.setAnimationLoop((now, frame) => {
   const raw = (now - last) / 1000; last = now;
-  if (!renderer.xr.isPresenting && document.visibilityState === 'visible') { slow = raw > 0.030 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 45 && pixelScale > 0.62) { pixelScale *= 0.85; slow = 0; resize(); } }
+  if (!renderer.xr.isPresenting && document.visibilityState === 'visible') { slow = raw > 0.0235 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 45 && pixelScale > 0.62) { pixelScale *= 0.85; slow = 0; resize(); } }
   step(Math.min(raw, 0.1), now, frame);
 });
 window.sample = { stage: { renderer, step: (dt) => { last += dt * 1000; step(dt, last, null); }, frameFns: [] }, film, state, startWalk, startFilm, walker, light, setHour, SHOTS, camera, cine, world, xr, arScale, shared };

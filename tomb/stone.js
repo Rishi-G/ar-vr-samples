@@ -23,7 +23,7 @@ export const shared = {
   uNoise: { value: noiseTexture() }, uLmA: { value: null }, uLmB: { value: null },
   uScale: { value: new THREE.Vector4(1, 1, 1, 1) },                 // largest baked value: sun bounce, sky, landings, chamber
   uBounce: { value: new THREE.Color() }, uSky: { value: new THREE.Color() },
-  uLand: { value: new THREE.Vector3() }, uCham: { value: 0 }, uLamp: { value: new THREE.Color(1, 0.5, 0.18) },
+  uLand: { value: new THREE.Vector3() }, uCham: { value: 0 }, uLamp: { value: new THREE.Color(1, 0.60, 0.30) },
   uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunLit: { value: 0 }, uTime: { value: 0 }, uRoot: { value: new THREE.Matrix4() }, uEnvK: { value: 1 },
 };
 
@@ -49,7 +49,7 @@ const COMMON = `
     return r;
   }`;
 
-/** kind: 'stone' | 'plain' | 'leaf' */
+/** kind: 'stone' | 'plain' | 'leaf' | 'gold' */
 export function weather(mat, { kind = 'stone', vertexLight = false, damp = true } = {}) {
   mat.defines = { ...mat.defines, ...(vertexLight ? { VLIGHT: '' } : {}) };
   mat.onBeforeCompile = (s) => {
@@ -98,9 +98,18 @@ export function weather(mat, { kind = 'stone', vertexLight = false, damp = true 
         if (low * uSunLit > 0.01) { vec2 cp = vLp.xz * 0.34 + vLp.y * vec2(0.21, -0.17); float c1 = texture2D(uNoise, cp + uTime * vec2(0.011, 0.007)).r, c2 = texture2D(uNoise, cp * 1.31 - uTime * vec2(0.008, 0.012)).g; float ca = pow(clamp(1.0 - abs(c1 - c2) * 4.2, 0.0, 1.0), 7.0); bakedRad += uBounce * ca * low * uSunLit * (0.35 + 0.65 * (1.0 - abs(nG.y))) * 0.075; }` : ''}
         irradiance += bakedRad * PI;
         #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )
-          float occ = clamp(dot(bakedRad, vec3(0.6, 0.9, 0.5)) * 1.2, ${kind === 'plain' ? '0.45' : '0.02'}, 1.3);
-          radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * occ * uEnvK;
+          float occ = clamp(dot(bakedRad, vec3(0.6, 0.9, 0.5)) * 1.2, ${kind === 'plain' || kind === 'gold' ? '0.8' : '0.02'}, 1.3);
+          radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * occ * ${kind === 'plain' || kind === 'gold' ? '(0.55 + 0.45 * uEnvK)' : 'uEnvK'};
         #endif`);
+    if (kind === 'gold') {                                  // petals: darker where they overlap, glow gathers in the heart
+      s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `
+        vec2 pq = vLp.xz - vec2(0.0, -34.0); float rd = length(pq), hh = vLp.y + 8.42;
+        float facing = abs(dot(normalize(vNormal), normalize(vViewPosition)));
+        float rib = 0.5 + 0.5 * sin(atan(pq.y, pq.x) * 96.0); rib = mix(1.0, 0.82 + 0.18 * rib, smoothstep(0.08, 0.2, rd));
+        float heart = exp(-rd * 6.5), tip = smoothstep(0.24, 0.42, rd);
+        diffuseColor.rgb *= rib * mix(0.42, 1.12, smoothstep(0.05, 0.40, rd)) * mix(vec3(1.0, 0.80, 0.62), vec3(1.0), tip);
+        totalEmissiveRadiance *= rib * (0.10 + 5.2 * heart + 0.55 * pow(1.0 - facing, 2.5) + 0.35 * tip);`);
+    }
     if (kind === 'leaf') {                                  // light glowing through thin leaves
       s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0

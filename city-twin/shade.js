@@ -58,16 +58,16 @@ export function city(mat, kind = 'solid') {
           float late = smoothstep(17.5, 20.0, uHour) * (1.0 - smoothstep(22.0, 24.0, uHour) * 0.55) + (1.0 - smoothstep(4.5, 6.8, uHour)) * 0.35; float on = step(1.0 - late * 0.72, fract(sd.r * 7.31 + sd.g * 3.17)); vec3 glow = mix(vec3(1.0, 0.68, 0.36), vec3(0.86, 0.94, 1.0), step(0.72, sd.b));
           vec3 inside = rc * (glow * on * 0.95 * uNight + (uSky * 0.16 + uSunC * 0.006) * (1.0 - uNight * 0.9));
           float F = 0.05 + 0.95 * pow(1.0 - clamp(-dot(N, V), 0.0, 1.0), 5.0); vec3 R = reflect(V, N); float hz = smoothstep(-0.02, 0.22, R.y + 0.10 * (h1(floor(vec2(atan(R.x, R.z) * 14.0, 0.0))) - 0.5)); vec3 sk = mix(uSky * 0.32 + uBounce * 0.12, uHaze * 0.55 + uSky * 0.55, hz); sk += uSunC * 0.55 * pow(max(dot(R, uSunD), 0.0), 420.0) * 12.0 + uSunC * 0.05 * pow(max(dot(R, uSunD), 0.0), 9.0);
-          float ripple = 0.92 + 0.16 * h1(floor(uvm / vec2(1.55, 2.95)) + sd.rg); totalEmissiveRadiance = inside * (1.0 - F) * vec3(0.80, 0.90, 0.88) * (0.55 + 0.45 * vAO) + sk * clamp(F * 1.35 + 0.06, 0.0, 1.0) * ripple; diffuseColor.rgb = vec3(0.004);
+          float ripple = 0.92 + 0.16 * h1(floor(uvm / vec2(1.55, 2.95)) + sd.rg); totalEmissiveRadiance = inside * (1.0 - F) * vec3(0.80, 0.90, 0.88) * (0.55 + 0.45 * vAO) + sk * clamp(F * 1.35 + 0.20, 0.0, 1.0) * ripple; diffuseColor.rgb = vec3(0.004);
         }`);
-    if (kind === 'lamp') f = f.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * mix(0.25, 9.0, uNight); diffuseColor.rgb *= 0.6;');
+    if (kind === 'lamp') f = f.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * mix(0.35, 5.0, uNight); diffuseColor.rgb *= 0.6;');
     if (kind === 'sign') f = f.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * uNight * 1.1;');
     if (kind === 'outskirts') f = f.replace('#include <color_fragment>', `#include <color_fragment>
         { vec3 bn = normalize(cross(dFdx(vCp), dFdy(vCp))); if (abs(bn.y) < 0.5) { float ac = abs(bn.x) > 0.5 ? vBox.z : vBox.x; vec2 c = vec2(ac / 3.3, vBox.y / 3.1), id = floor(c), fr = fract(c); float fw = fwidth(c.x) + fwidth(c.y); float w = step(0.24, fr.x) * step(fr.x, 0.76) * step(0.3, fr.y) * step(fr.y, 0.78); w = mix(w, 0.25, smoothstep(0.3, 1.0, fw)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.06, 0.07), w); outGlow = w * step(0.62, h1(id + vSeed * 97.0)) * mix(vec3(1.0, 0.66, 0.34), vec3(0.8, 0.9, 1.0), step(0.8, h1(id * 1.7 + vSeed))); } }`).replace('void main() {', 'vec3 outGlow = vec3(0.0);\nvoid main() {').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += outGlow * uNight * 0.8;');
     f = f.replace('#include <lights_fragment_maps>', `
         vec3 nWc = inverseTransformDirection(normal, viewMatrix); vec3 amb = cityLight(vCp, nWc); irradiance += amb * PI;
         #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )
-          radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * clamp(dot(amb, vec3(0.5)) * 1.1, 0.0, 1.6) * (1.0 - 0.96 * uNight) + uLampC * gmap(vCp).g * uNight * 0.25 * (1.0 - material.roughness);
+          radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * clamp(dot(amb, vec3(0.5)) * 2.4 + 0.08, 0.0, 1.5) * (1.0 - 0.96 * uNight) + uLampC * gmap(vCp).g * uNight * 0.25 * (1.0 - material.roughness);
         #endif`);
     if (kind === 'leaf') f = f.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0

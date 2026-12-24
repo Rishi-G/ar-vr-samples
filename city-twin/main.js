@@ -12,7 +12,7 @@ const $ = (id) => document.getElementById(id);
 const phone = matchMedia('(pointer: coarse)').matches, low = phone || new URLSearchParams(location.search).get('q') === 'low';
 const canvas = $('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.xr.enabled = true; renderer.xr.setFoveation(1); renderer.toneMapping = THREE.NoToneMapping;
-let pixelScale = phone ? Math.min(devicePixelRatio, 1.6) * 0.8 : Math.min(devicePixelRatio, 1.5);
+let pixelScale = phone ? Math.min(devicePixelRatio, 1.6) * 0.8 : Math.min(devicePixelRatio, 1.5, Math.max(1, 1920 / innerWidth));
 const scene = new THREE.Scene(), world = new THREE.Group(), rig = new THREE.Group(), camera = new THREE.PerspectiveCamera(50, 1, 0.12, 1600);
 scene.add(world, rig); rig.add(camera);
 const cine = new Cine(renderer, { quality: low ? 0.5 : 1 });
@@ -156,13 +156,13 @@ let hour = 16.6, hourTo = 16.6, sunAt = -1, shadowKey = '';
 const sun = new THREE.DirectionalLight('#fff', 4); sun.castShadow = true; sun.shadow.mapSize.setScalar(low ? 2048 : 4096); scene.add(sun, sun.target);
 const c = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), k), ramp = (h, keys) => { let i = 0; while (i < keys.length - 2 && h > keys[i + 1][0]) i++; const [h0, a] = keys[i], [h1, b] = keys[i + 1]; return c(a, b, THREE.MathUtils.clamp((h - h0) / (h1 - h0), 0, 1)); };
 function applyHour() {
-  const h = hour, a = ((h - 6) / 12.6) * Math.PI, el = Math.sin(a), up = el > -0.04, night = THREE.MathUtils.smoothstep(h, 18.1, 19.4) + 1 - THREE.MathUtils.smoothstep(h, 5.4, 6.5); S.uNight.value = Math.min(1, night); S.uHour.value = h;
+  const h = hour, a = ((h - 6) / 12.6) * Math.PI, el = Math.sin(a), up = el > -0.04, night = THREE.MathUtils.smoothstep(h, 17.9, 19.0) + 1 - THREE.MathUtils.smoothstep(h, 5.4, 6.5); S.uNight.value = Math.min(1, night); S.uHour.value = h;
   if (up) S.uSunD.value.set(Math.cos(a) * 0.80, Math.max(el, 0.035) * 0.95, 0.56).normalize(); else S.uSunD.value.set(0.45, 0.72, -0.4).normalize();
-  const day = THREE.MathUtils.smoothstep(el, -0.02, 0.28); S.uSunC.value.copy(ramp(el, [[-0.05, '#ff5a22'], [0.06, '#ff8a45'], [0.25, '#ffc58c'], [0.6, '#fff0dc'], [1, '#fff6ea']])).multiplyScalar(up ? 0.6 + 4.6 * day : 0.12); if (!up) S.uSunC.value.set(0.10, 0.14, 0.24);
-  skyU.top.value.copy(ramp(h, [[4.5, '#050a18'], [6, '#2a4a78'], [7.5, '#3f78b8'], [13, '#2f6cb8'], [16.8, '#3a72b0'], [18.3, '#2a3f70'], [19.4, '#0a1226'], [24, '#040816']])); skyU.low.value.copy(ramp(h, [[4.5, '#0c1424'], [6, '#e8956a'], [7.5, '#e9d3b8'], [13, '#cfe0ea'], [16.8, '#f0d2a6'], [18.3, '#d8937a'], [19.4, '#2a2a44'], [24, '#10162a']]));
-  S.uSky.value.copy(skyU.top.value).lerp(skyU.low.value, 0.45).multiplyScalar(0.95 * day + 1.02).multiplyScalar(up ? 1 : 0.55); S.uBounce.value.copy(S.uSunC.value).multiplyScalar(0.12); S.uHaze.value.copy(skyU.low.value).multiplyScalar(0.80).lerp(skyU.top.value, 0.12); S.uHazeD.value = 0.0008 + 0.0004 * (1 - day);
+  const day = THREE.MathUtils.smoothstep(el, -0.02, 0.28), dusk = Math.exp(-(((h - 18.45) / 0.75) ** 2)) + Math.exp(-(((h - 5.9) / 0.6) ** 2)); S.uSunC.value.copy(ramp(el, [[-0.05, '#ff8a58'], [0.06, '#ffa46a'], [0.25, '#ffc58c'], [0.6, '#fff0dc'], [1, '#fff6ea']])).multiplyScalar(up ? 0.6 + 4.6 * day : 0.12); if (!up) S.uSunC.value.set(0.10, 0.14, 0.24);
+  skyU.top.value.copy(ramp(h, [[4.5, '#050a18'], [6, '#2a4a78'], [7.5, '#3f78b8'], [13, '#2f6cb8'], [16.8, '#3a72b0'], [18.3, '#2a3f70'], [19.4, '#0a1226'], [24, '#040816']])); skyU.low.value.copy(ramp(h, [[4.5, '#0c1424'], [6, '#e8956a'], [7.5, '#e9d3b8'], [13, '#cfe0ea'], [16.8, '#e9d6bd'], [18.3, '#d3a08e'], [19.4, '#2a2a44'], [24, '#211d27']]));
+  S.uSky.value.copy(skyU.top.value).lerp(skyU.low.value, 0.45).multiplyScalar(0.95 * day + 1.02).multiplyScalar(up ? 1 : 0.62 + 0.4 * dusk); { const g = (S.uSky.value.r + S.uSky.value.g + S.uSky.value.b) / 3; S.uSky.value.lerp(COL.setRGB(g, g, g * 1.12), Math.min(0.6, 0.45 * dusk + 0.40 * S.uNight.value)).multiplyScalar(1 + 1.5 * dusk); } S.uBounce.value.copy(S.uSunC.value).multiplyScalar(0.12); S.uHaze.value.copy(skyU.low.value).multiplyScalar(0.80).lerp(skyU.top.value, 0.12 + 0.20 * day); S.uHazeD.value = 0.00058 + 0.0006 * (1 - day);
   sun.color.copy(S.uSunC.value).multiplyScalar(1 / Math.max(S.uSunC.value.r, 0.01)); sun.intensity = S.uSunC.value.r * (up ? 1.05 : 1.4);
-  const s = cine.settings; s.exposure = 1.10 + 0.75 * S.uNight.value; s.fogDensity = 0.0007 + 0.0007 * (1 - day); cine.mVol.uniforms.sunCol.value.copy(S.uSunC.value).multiplyScalar(up ? 0.55 : 0.2); s.ambientScatter.copy(skyU.low.value).multiplyScalar(0.07); s.bloom = 0.045 + 0.05 * S.uNight.value; s.threshold = 1.15; s.shadowTint.set(0.95, 1.0, 1.07); s.lightTint.set(1.05, 1.0, 0.94); s.contrast = 1.07;
+  const s = cine.settings; s.exposure = 1.10 + 0.75 * S.uNight.value + 0.25 * dusk; s.fogDensity = 0.0007 + 0.0007 * (1 - day); cine.mVol.uniforms.sunCol.value.copy(S.uSunC.value).multiplyScalar(up ? 0.55 : 0.2); s.ambientScatter.copy(skyU.low.value).multiplyScalar(0.07); s.bloom = 0.045 + 0.05 * S.uNight.value; s.threshold = 1.15; s.shadowTint.set(0.95, 1.0, 1.07); s.lightTint.set(1.05, 1.0, 0.94); s.contrast = 1.12;
   $('clock').textContent = `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
 }
 function shadows(eye, wide) {
@@ -189,7 +189,7 @@ function lod(eye, wide) {
 const orbit = new OrbitControls(camera, canvas); orbit.enabled = false; orbit.enableDamping = true; orbit.maxPolarAngle = 1.42; orbit.minDistance = 30; orbit.maxDistance = 420; orbit.zoomToCursor = true;
 const cxB = (i) => XR(i) + P.RD + P.BX / 2, cyB = (j) => YR(j) + P.RD + P.BY / 2;
 const PLACES = [
-  { en: 'Bazaar street', hi: 'बाज़ार', at: [cxB(1) - 20, -(YR(3) + P.RD + 1.6)], yaw: -2.25, pitch: 0.12 }, { en: 'Metro station', hi: 'मेट्रो स्टेशन', at: [XR(1) + P.RD + 4, -(YR(2) - 1.6)], yaw: -0.85, pitch: 0.16 }, { en: 'Civic hall', hi: 'नगर भवन', at: [cxB(2) + 7, -(YR(1) - 1.4)], yaw: 0.2, pitch: 0.12 },
+  { en: 'Bazaar street', hi: 'बाज़ार', at: [cxB(1) - 24.5, -(YR(3) + P.RD + 1.9)], yaw: -2.25, pitch: 0.12 }, { en: 'Metro station', hi: 'मेट्रो स्टेशन', at: [XR(1) + P.RD + 4, -(YR(2) - 1.6)], yaw: -0.85, pitch: 0.16 }, { en: 'Civic hall', hi: 'नगर भवन', at: [cxB(2) + 7, -(YR(1) - 1.4)], yaw: 0.2, pitch: 0.12 },
   { en: 'Riverfront', hi: 'नदी किनारा', at: [P.rx0 + 4.4, -(YR(1) + P.RD + 6)], yaw: -0.9 }, { en: 'Business towers', hi: 'टावर', at: [cxB(1) + 24, -(YR(1) - 1.6)], yaw: 0.62, pitch: 0.38 }, { en: 'Park', hi: 'पार्क', at: [cxB(0), -(YR(3) + P.RD + 12)], yaw: 0 },
 ];
 let mode = 'film', dest = null, fly = null;
@@ -218,7 +218,7 @@ $('map').addEventListener('click', (e) => { const r = e.target.getBoundingClient
 // ---------- Film ----------
 const B = (x, y, z) => new THREE.Vector3(x, z, -y);
 const SHOTS = [
-  { d: 9, a: [B(-215, -170, 62), B(-150, -120, 44)], l: [B(-10, 0, 24), B(10, 10, 20)], fov: [36, 34], h: [16.6, 17.0], fx: 190, ap: 0.2 },
+  { d: 9, a: [B(-262, -96, 96), B(-214, -128, 74)], l: [B(-6, 4, 12), B(4, 0, 16)], fov: [38, 36], h: [16.9, 17.3], fx: 190, ap: 0.2 },
   { d: 8, a: [B(cxB(1) - 34, YR(3) + 1.4, 1.2), B(cxB(1) - 12, YR(3) + 1.6, 1.5)], l: [B(cxB(1) + 10, YR(3) + 9.5, 4.6), B(cxB(1) + 34, YR(3) + 11, 5.2)], fov: [42, 40], h: [16.4, 16.6], fx: 12, ap: 0.018 },
   { d: 8, a: [B(P.rx0 + 9, YR(1) + P.RD + 8, 0.2), B(P.rx0 + 12, YR(1) + P.RD + 16, -0.6)], l: [B(P.rx0 + 30, YR(2) + 8, 4), B(P.rx0 + 26, YR(2) + 6, 5)], fov: [40, 38], h: [17.9, 18.1], fx: 28, ap: 0.03 },
   { d: 8, chase: true, fov: [50, 46], h: [18.2, 18.5], fx: 7, ap: 0.012 },
@@ -281,5 +281,5 @@ function step(dt, now, frame) {
   if (xr) renderer.render(scene, camera); else cine.render(scene, camera, time);
 }
 await fontsReady(); initLang($('lang')); ui(); resize(); setMode('film'); $('load').classList.add('done'); setTimeout(() => { $('load').hidden = true; }, 1200);
-renderer.setAnimationLoop((now, frame) => { const raw = (now - last) / 1000; last = now; if (!renderer.xr.isPresenting && document.visibilityState === 'visible') { slow = raw > 0.030 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 45 && pixelScale > 0.62) { pixelScale *= 0.85; slow = 0; resize(); } } step(Math.min(raw, 0.1), now, frame); });
+renderer.setAnimationLoop((now, frame) => { const raw = (now - last) / 1000; last = now; if (!renderer.xr.isPresenting && document.visibilityState === 'visible') { slow = raw > 0.0235 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 45 && pixelScale > 0.62) { pixelScale *= 0.85; slow = 0; resize(); } } step(Math.min(raw, 0.1), now, frame); });
 window.sample = { stage: { renderer, step: (dt) => { last += dt * 1000; step(dt, last, null); }, frameFns: [] }, film, startWalk, startDrive, startAir, setMode, car, walker, PLACES, setHour: (h) => { hour = hourTo = h; }, camera, cine, orbit, SHOTS, hoodOn: (v) => { hood = v; }, goTo, world, S };
