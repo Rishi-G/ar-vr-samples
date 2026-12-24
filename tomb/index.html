@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The sunken tomb</title>
+<meta name="description" content="Walk down a carved stone tomb three floors below ground, light the lamps, or open it in your own floor in AR.">
+<meta property="og:image" content="https://rishi-g.github.io/ar-vr-samples/assets/tomb.jpg">
+<link rel="icon" href="../assets/icon.svg">
+<link rel="stylesheet" href="../assets/common.css">
+<link rel="stylesheet" href="../assets/film.css">
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+</head>
+<body class="film">
+<canvas id="view" tabindex="0" aria-label="A carved stone tomb below ground, with sunlight falling on a golden lotus in the water"></canvas>
+<div id="overlay">
+  <header class="top">
+    <a class="flat" href="../" data-hi="सभी नमूने">All samples</a>
+    <button id="mute" class="space">Sound on</button>
+    <button id="lang">हिन्दी</button>
+  </header>
+  <section class="title">
+    <h1 data-hi="धँसी हुई समाधि">The sunken tomb</h1>
+    <p data-hi="ज़मीन से तीन मंज़िल नीचे उतरिए। दीये जलाइए और कमल को जगाइए।">Go down three floors below ground. Light the lamps and wake the lotus.</p>
+  </section>
+  <p id="caption" role="status"></p>
+  <p id="keys" hidden></p>
+  <p id="hint" hidden></p>
+  <div id="stick" hidden><i></i></div>
+  <nav class="dock">
+    <button id="walk" class="main flat" data-hi="अंदर जाएँ">Walk in</button>
+    <button id="water" class="flat" data-hi="पानी के पास से शुरू करें">Start at the water</button>
+    <button id="film" class="flat" data-hi="फ़िल्म देखें">Play the film</button>
+    <button id="ar" class="flat" hidden data-hi="मेरे फ़र्श में खोलें">Open in my floor (AR)</button>
+    <button id="vr" class="flat" hidden data-hi="वीआर">Enter VR</button>
+    <button id="again" class="aronly" data-hi="जगह बदलें">Move it</button>
+    <button id="exit" class="aronly" data-hi="एआर बंद करें">Exit AR</button>
+    <label id="timebox"><span data-hi="दिन से रात">Day to night</span><input id="hour" type="range" min="0" max="1" step="0.01" value="0"></label>
+  </nav>
+</div>
+<div id="load"><p data-hi="पत्थर तराशे जा रहे हैं">Opening the tomb</p><div><i id="bar"></i></div></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
