@@ -20,6 +20,7 @@
 <script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
 </head>
 <body class="film">
+<video id="cam" playsinline muted hidden></video>
 <canvas id="view" tabindex="0" aria-label="A city district with towers, a bazaar, a metro line, a river and moving traffic"></canvas>
 <div id="overlay">
   <header class="top"><a class="flat" href="../" data-hi="सभी नमूने">All samples</a><button id="lang" class="space">हिन्दी</button></header>
@@ -45,6 +46,7 @@
 </div>
 <div id="load"><p data-hi="शहर जाग रहा है">Waking the city</p><div><i id="bar"></i></div></div>
 <script src="../assets/guard.js"></script>
+<script type="module" src="../assets/check.js"></script>
 <script type="module" src="main.js"></script>
 </body>
 </html>

@@ -5,6 +5,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { run } from '../assets/pace.js';
 import { Cine } from '../assets/cine.js';
 import { XRKit, Glass } from '../assets/xr.js';
+import { CameraView } from '../assets/look.js';
+import { arGuide } from '../assets/arguide.js';
 import { TextPanel, fontsReady, i18n, t, initLang } from '../assets/common.js';
 import { F, REFLECT, Flames, Sprites, Embers } from './fire.js';
 import { Sound } from './sound.js';
@@ -159,7 +161,7 @@ addEventListener('keydown', (e) => {
 const free = { yaw: 0, pitch: 0 };
 canvas.addEventListener('pointerdown', (e) => { Object.assign(pointer, { x: e.clientX, y: e.clientY, down: e.pointerId, d: 0 }); sound.start(); canvas.setPointerCapture(e.pointerId); if (drill.step === 'spray' && mode !== 'film') drill.spraying = true; });
 canvas.addEventListener('pointermove', (e) => { const dx = e.clientX - pointer.x, dy = e.clientY - pointer.y; pointer.x = e.clientX; pointer.y = e.clientY; if (pointer.down !== null) { pointer.d += Math.abs(dx) + Math.abs(dy); if (mode === 'play' && drill.step !== 'spray') { free.yaw = THREE.MathUtils.clamp(free.yaw + dx * 0.0032, -2.4, 2.4); free.pitch = THREE.MathUtils.clamp(free.pitch + dy * 0.0026, -0.8, 0.8); } } else if (mode === 'play') { ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera); canvas.style.cursor = ray.intersectObjects(live(), false)[0] ? 'pointer' : drill.step === 'spray' ? 'crosshair' : ''; } });
-const lift = (e) => { if (pointer.down !== e.pointerId) return; pointer.down = null; drill.spraying = false; if (pointer.d < 14 && mode !== 'film') pickAt(e.clientX, e.clientY); }; canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
+const lift = (e) => { if (pointer.down !== e.pointerId) return; pointer.down = null; drill.spraying = false; if (mode === 'look' && look3.placing) return; if (pointer.d < 14 && mode !== 'film') pickAt(e.clientX, e.clientY); }; canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
 
 // ---------- Camera on a flat screen ----------
 const EYES = { alarm: [[-0.15, 1.60, -1.05], [-0.42, 1.45, -3], 46], choose: [[-1.48, 1.40, -0.98], [-2.22, 0.50, -2.62], 48], pin: [[0.10, 1.60, 0.10], [0.62, 1.02, -2.42], 47], spray: [[0.10, 1.60, 0.10], [0.62, 1.02, -2.42], 47], done: [[-0.20, 1.62, 0.55], [0.55, 1.20, -2.5], 45], empty: [[-0.20, 1.62, 0.55], [0.55, 1.20, -2.5], 45] };
@@ -231,7 +233,7 @@ function step(dt, now, frame) {
     const k = 1 - Math.exp(-dt * 2.6); eye.lerp(eyeTo, k); look.lerp(lookTo, k); fov += (fovTo - fov) * k; camera.position.copy(eye).add(v1.set(Math.sin(time * 0.7) * 0.006, Math.sin(time * 1.1) * 0.005, 0)); camera.up.set(0, 1, 0); camera.lookAt(look); if (pointer.down === null) { free.yaw *= Math.exp(-dt * 0.9); free.pitch *= Math.exp(-dt * 0.9); } camera.rotation.reorder('YXZ'); camera.rotation.y += free.yaw; camera.rotation.x += free.pitch; camera.fov = fov;
     if (drill.step === 'spray') { if (keys.size) { aimTo.x += ((keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)) * dt * 1.2; aimTo.y += ((keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0)) * dt * 1.2; } else { camera.updateMatrixWorld(); camera.updateProjectionMatrix(); ray.setFromCamera(new THREE.Vector2((pointer.x / innerWidth) * 2 - 1, 1 - (pointer.y / innerHeight) * 2), camera); aimRay(ray.ray); } }
     Object.assign(cine.settings, { focus: Math.max(1.2, eye.distanceTo(look)), aperture: 0.003, letterbox: 0, fade: 0 });
-  } else if (mode === 'look') lookFrame(dt);
+  } else if (mode === 'look') { look3.frame(); if (look3.touch.size > 1) drill.spraying = false; }
   if (mode === 'ar' || mode === 'look') { camera.getWorldPosition(ray.ray.origin); camera.getWorldDirection(ray.ray.direction); aimRay(ray.ray); }
   if (mode === 'vr' && held3 && drill.step === 'spray') { ray.setFromXRController(held3); aimRay(ray.ray); }
   handheld(dt, time); effects(dt, time); marks(time);
@@ -255,31 +257,29 @@ layout('room'); effects(0.016, 1);
 const glass = new Glass(0.46, 0.27); glass.visible = false; scene.add(glass); glass.button(-0.105, -0.085, 0.195, () => t({ en: 'Try again', hi: 'फिर से करें' }), () => reset()); glass.button(0.105, -0.085, 0.195, () => t({ en: 'Leave', hi: 'बाहर निकलें' }), () => xr.session?.end());
 const xr = new XRKit({ renderer, scene, camera, rig, world: kit, overlay: $('overlay'), height: () => 0, free: (x, z) => Math.abs(x) < 3.6 && z < 3.6 && z > -2.0 && !(x < -1.8 && z > -1.3 && z < 0.9),
   targets: () => [...live(), ...(glass.visible ? glass.buttons : [])], onTarget: (o, c) => (o.userData.step ? o.userData.act(c) : o.userData.act()), onTrigger: (c, down) => { if (drill.step === 'pin' && c === held3 && down) { pull(); return true; } if (drill.step !== 'spray' || (held3 && c !== held3)) return false; held3 ??= c; drill.spraying = down; return true; },
-  onStart: (m) => { mode = m; sound.start(); document.body.classList.remove('film'); layout(m === 'ar' ? 'ar' : 'room'); drill.lights = drill.lightsTo = 1; if (m === 'vr') { rig.position.set(0, 0, 0.6); reset(); } else { zone.fill(1); drill.step = null; held.visible = false; paint(); say({ en: 'Point at the floor, two metres in front of you. Tap to put the cabinet there.', hi: 'दो मीटर आगे फ़र्श की ओर देखिए। पैनल रखने के लिए टैप कीजिए।' }, 0);
+  onStart: (m) => { mode = m; sound.start(); document.body.classList.remove('film'); layout(m === 'ar' ? 'ar' : 'room'); drill.lights = drill.lightsTo = 1; if (m === 'vr') { rig.position.set(0, 0, 0.6); reset(); } else { zone.fill(1); drill.step = null; held.visible = false; paint(); say(null);
     xr.session.addEventListener('selectstart', () => { if (drill.step === 'spray') drill.spraying = true; }); xr.session.addEventListener('selectend', () => { drill.spraying = false; }); } },
-  onPlaced: () => { say(null); if (drill.step) return; reset(); }, onEnd: () => { glass.visible = false; held3 = null; toFilm(); resize(); } });
+  onPlaced: () => { guide(null); if (drill.step) return; reset(); raise(); }, onEnd: () => { guide(null); glass.visible = false; held3 = null; toFilm(); resize(); } });
 $('overlay').addEventListener('beforexrselect', (e) => { if (e.target.closest('button,a')) e.preventDefault(); });
 
 // ---------- Phone without WebXR: the camera as background, the phone's own motion to look around ----------
-const eyes = { q: new THREE.Quaternion(), has: false, yaw0: 0, dist: 2.3, stream: null, pinch: null }, zee = V(0, 0, 1), eul = new THREE.Euler(), qs = new THREE.Quaternion(), qw = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2);
-const onTilt = (e) => { if (e.alpha === null) return; const d = Math.PI / 180, o = (screen.orientation?.angle ?? window.orientation ?? 0) * d; eul.set(e.beta * d, e.alpha * d, -e.gamma * d, 'YXZ'); eyes.q.setFromEuler(eul).multiply(qw).multiply(qs.setFromAxisAngle(zee, -o)); if (!eyes.has) { eyes.has = true; centre(); } };
-function centre() { v1.set(0, 0, -1).applyQuaternion(eyes.q); eyes.yaw0 = Math.atan2(-v1.x, -v1.z); }
+const guide = arGuide($('overlay'), 'floor', () => (mode === 'look' ? look3.place() : xr.placer.place())); xr.placer.onState = guide; xr.placer.room = 2.4;
+const raise = () => say({ en: 'Now raise the phone and look at the cabinet. Step back if it fills the screen.', hi: 'अब फ़ोन ऊपर उठाकर पैनल को देखिए। बहुत बड़ा लगे तो पीछे हटिए।' }, 6000);
+const look3 = new CameraView({ room: 2.4, scene, camera, world: kit, canvas, video: $('cam'), onState: guide, onPlaced: () => { guide(null); if (!drill.step) { reset(); raise(); } } });
 async function startLook() {
-  sound.start(); try { if (DeviceOrientationEvent.requestPermission && (await DeviceOrientationEvent.requestPermission()) !== 'granted') throw new Error('motion'); eyes.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false }); } catch { say({ en: 'The camera and motion need your permission. Allow them, then try again.', hi: 'कैमरा और मोशन की अनुमति चाहिए। अनुमति देकर फिर कोशिश कीजिए।' }); return; }
-  const cam = $('cam'); cam.srcObject = eyes.stream; cam.hidden = false; await cam.play().catch(() => {}); addEventListener('deviceorientation', onTilt); eyes.has = false; mode = 'look'; document.body.classList.remove('film'); document.body.classList.add('in-ar'); layout('ar'); drill.lights = drill.lightsTo = 1; $('again').textContent = t({ en: 'Put it here', hi: 'यहाँ रखें' }); reset(); say({ en: 'Hold the phone up and look around. Pinch to move closer or further.', hi: 'फ़ोन सामने पकड़िए और घूमकर देखिए। पास या दूर करने के लिए दो उँगलियों से चुटकी कीजिए।' }, 6000);
+  sound.start(); try { await look3.start(); } catch (err) { console.error(err); look3.stop(); say({ en: 'The camera and motion need your permission. Allow them, then try again.', hi: 'कैमरा और मोशन की अनुमति चाहिए। अनुमति देकर फिर कोशिश कीजिए।' }); return; }
+  mode = 'look'; document.body.classList.remove('film'); layout('ar'); kit.visible = false; zone.fill(1); drill.step = null; held.visible = false; drill.lights = drill.lightsTo = 1; say(null); paint();
 }
-function lookFrame() { if (eyes.has) camera.quaternion.copy(eyes.q); else camera.rotation.set(-0.12, 0, 0); const y = eyes.has ? eyes.yaw0 : 0; camera.position.set(0, 1.42, 0); kit.position.set(-Math.sin(y) * eyes.dist, 0, -Math.cos(y) * eyes.dist); kit.rotation.y = y; camera.fov = camera.aspect < 1 ? 62 : 40; camera.updateProjectionMatrix(); }
-function stopLook() { removeEventListener('deviceorientation', onTilt); eyes.stream?.getTracks().forEach((k) => k.stop()); eyes.stream = null; $('cam').hidden = true; $('cam').srcObject = null; document.body.classList.remove('in-ar'); kit.position.set(0, 0, 0); kit.rotation.set(0, 0, 0); toFilm(); }
-const span = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); canvas.addEventListener('touchstart', (e) => { if (mode === 'look' && e.touches.length === 2) { eyes.pinch = span(e) * eyes.dist; drill.spraying = false; } }, { passive: true }); canvas.addEventListener('touchmove', (e) => { if (eyes.pinch && e.touches.length === 2) eyes.dist = THREE.MathUtils.clamp(eyes.pinch / span(e), 1.5, 4.5); }, { passive: true }); canvas.addEventListener('touchend', () => { eyes.pinch = null; });
+function stopLook() { guide(null); look3.stop(); toFilm(); resize(); }
 
 // ---------- Page ----------
 function toFilm() { mode = 'film'; film.i = film.t = 0; Object.assign(drill, { step: null, spraying: false, charge: 1, red: 0 }); sound.ring = false; say(null); document.body.classList.add('film'); layout('room'); camera.quaternion.identity(); paint(); }
 function begin() { sound.start(); if (mode === 'film') { eye.copy(camera.position); v1.set(0, 0, -1).applyQuaternion(camera.quaternion); look.copy(eye).addScaledVector(v1, 3); fov = camera.fov; mode = 'play'; layout('room'); document.body.classList.remove('film'); drill.lights = 1; } free.yaw = free.pitch = 0; reset(); canvas.focus({ preventScroll: true }); }
-const sup = await xr.support(), camAR = phone && Boolean(navigator.mediaDevices?.getUserMedia) && 'DeviceOrientationEvent' in window;
+const sup = await xr.support(), camAR = CameraView.possible;
 $('ar').hidden = !(sup.ar || camAR); $('vr').hidden = !sup.vr; $('phone').hidden = !$('ar').hidden;
 $('ar').onclick = () => { if (sup.ar) { sound.start(); xr.start('ar').catch(() => (camAR ? startLook() : say({ en: 'AR could not start on this phone.', hi: 'इस फ़ोन पर AR शुरू नहीं हो सका।' }))); } else startLook(); }; $('vr').onclick = () => { sound.start(); xr.start('vr').catch(() => say({ en: 'The headset did not start. Check that it is connected.', hi: 'हेडसेट शुरू नहीं हुआ। कनेक्शन जाँचिए।' })); };
-$('start').onclick = begin; $('redo').onclick = reset; $('film').onclick = toFilm; $('phone').onclick = () => $('qr').showModal(); $('qrClose').onclick = () => $('qr').close(); $('mute').onclick = () => { sound.start(); sound.toggle(); paint(); }; $('exit').onclick = () => (mode === 'look' ? stopLook() : xr.session?.end()); $('again').onclick = () => { if (mode === 'look') centre(); else xr.placer.move(); };
+$('start').onclick = begin; $('redo').onclick = reset; $('film').onclick = toFilm; $('phone').onclick = () => $('qr').showModal(); $('qrClose').onclick = () => $('qr').close(); $('mute').onclick = () => { sound.start(); sound.toggle(); paint(); }; $('exit').onclick = () => (mode === 'look' ? stopLook() : xr.session?.end()); $('again').onclick = () => { if (mode === 'look') look3.move(); else xr.placer.move(); };
 i18n.listeners.push(() => { paint(); glass.text(t({ en: 'Fire drill', hi: 'अग्नि अभ्यास' }), ''); }); initLang($('lang')); resize();
 run(renderer, { draw: (dt, now, frame) => { last = now; step(Math.min(dt, 0.06), now, frame); }, slower: () => { if (pixelScale > 0.75) { pixelScale *= 0.85; resize(); } }, resting: () => mode === 'film' });
 $('load').classList.add('done');
-window.sample = { stage: { renderer, step: (dt, f = null) => { last += dt * 1000; step(dt, last, f); }, frameFns: [] }, film, drill, zone, SHOTS, camera, cine, kit, room, held, xr, begin, press, choose, pull, reset, go, layout, startLook, aimTo, eyes, S, F, setMode: (m) => { mode = m; } };
+window.sample = { stage: { renderer, step: (dt, f = null) => { last += dt * 1000; step(dt, last, f); }, frameFns: [] }, film, drill, zone, SHOTS, camera, cine, kit, room, held, xr, begin, press, choose, pull, reset, go, layout, startLook, look: look3, aimTo, S, F, arInfo: () => (mode === 'look' ? { way: 'camera view', ...look3.info } : { way: mode === 'ar' ? 'WebXR' : mode, ...xr.placer.info }), setMode: (m) => { mode = m; } };

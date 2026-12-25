@@ -29,3 +29,9 @@ body:not(.film) .title { opacity: 0; }
 #clock { min-width: 3.2em; text-align: right; }
 [hidden] { display: none !important; }
 #load.stopped { opacity: 1; pointer-events: auto; justify-items: center; padding: 24px; } #load span { max-width: 38ch; line-height: 1.5; } #load a { color: #f0c274; font-weight: 600; }
+#guide { position: absolute; left: 16px; right: 16px; bottom: 92px; display: grid; justify-items: center; gap: 12px; text-align: center; } #guide p { background: #0f1310d9; color: #f4eddd; padding: 12px 18px; border-radius: 3px; font-size: 17px; line-height: 1.4; max-width: 34ch; }
+#guide svg { filter: drop-shadow(0 1px 5px #000a); } #guide .ph { animation: sweep 2.6s ease-in-out infinite alternate; } @keyframes sweep { from { transform: translateX(-34px); } to { transform: translateX(34px); } } #guide.ready svg { display: none; } #guide.search button { display: none; }
+#guide button { min-height: 56px; padding: 0 34px; border: 0; border-radius: 3px; background: #f0c274; color: #1b140a; font: 700 18px/1 var(--text); } .ar-placing #again, .ar-placing #redo { display: none; }
+#cam { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+@media (prefers-reduced-motion: reduce) { #guide .ph { animation: none; } }
+.in-ar .top button { background: #0f1310b8; padding: 8px 14px; border-radius: 3px; text-shadow: none; }

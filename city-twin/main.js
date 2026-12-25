@@ -4,6 +4,8 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { run } from '../assets/pace.js';
+import { CameraView } from '../assets/look.js';
+import { arGuide } from '../assets/arguide.js';
 import { Cine, Walker } from '../assets/cine.js';
 import { fontsReady, initLang, i18n, t, xrSupport } from '../assets/common.js';
 import { XRKit, Glass } from '../assets/xr.js';
@@ -169,7 +171,7 @@ function applyHour() {
 function shadows(eye, wide) {
   const k = world.scale.x, r = (wide ? 250 : low ? 75 : 105), step = wide ? 60 : 14, cx = Math.round(eye.x / step) * step, cz = Math.round(eye.z / step) * step, key = `${cx},${cz},${r},${Math.round(hour * 12)},${k}`; if (key === shadowKey) return; shadowKey = key;
   const d = V.copy(S.uSunD.value).applyQuaternion(world.quaternion), tgt = V2.set(cx, 0, cz).multiplyScalar(k).applyQuaternion(world.quaternion).add(world.position); sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(d, 420 * k); Object.assign(sun.shadow.camera, { left: -r * k, right: r * k, top: r * k, bottom: -r * k, near: 5 * k, far: 900 * k }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.normalBias = (wide ? 0.32 : 0.10) * k; sun.shadow.bias = -0.0004; sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true;
-  if (!renderer.xr.isPresenting) cine.bakeSun(scene, S.uSunD.value, new THREE.Vector3(cx, 10, cz), wide ? 260 : 130, 1024, [sky, outer, cards, river, pool3, beams, sigPts]);
+  if (!renderer.xr.isPresenting && !view.on) cine.bakeSun(scene, S.uSunD.value, new THREE.Vector3(cx, 10, cz), wide ? 260 : 130, 1024, [sky, outer, cards, river, pool3, beams, sigPts]);
 }
 function freshSky() { if (Math.abs(sunAt - hour) < 0.25) return; sunAt = hour; env?.dispose(); env = pmrem.fromScene(envScene, 0.02, 1, 3000); scene.environment = env.texture; }
 
@@ -237,14 +239,20 @@ function runFilm(dt) {
 // ---------- Headset and phone AR ----------
 const glass = new Glass(0.5, 0.36); glass.visible = false; scene.add(glass);
 glass.button(-0.115, -0.045, 0.21, () => t({ en: 'Morning', hi: 'सुबह' }), () => { hourTo = 8; }); glass.button(0.115, -0.045, 0.21, () => t({ en: 'Evening', hi: 'शाम' }), () => { hourTo = 17.6; }); glass.button(-0.115, -0.115, 0.21, () => t({ en: 'Night', hi: 'रात' }), () => { hourTo = 21; }); glass.button(0.115, -0.115, 0.21, () => t(arBig ? { en: 'Smaller', hi: 'छोटा' } : { en: 'Larger', hi: 'बड़ा' }), () => { arBig = !arBig; arScale(); });
-let arBig = false; const arScale = () => { world.scale.setScalar(arBig ? 1 / 190 : 1 / 480); world.updateMatrixWorld(true); shadowKey = ''; lodAt = 0; glass.position.set(arBig ? 1.25 : 0.55, 0.42, -0.2).applyQuaternion(world.quaternion).add(world.position); glass.quaternion.copy(world.quaternion); glass.text(t({ en: 'Smart city twin', hi: 'स्मार्ट सिटी' }), t({ en: 'Pinch or tap to change the time of day.', hi: 'दिन का समय बदलने के लिए टैप करें।' })); };
+let arBig = false; const arScale = () => { world.scale.setScalar((arBig ? 1 / 190 : 1 / 480) * (view.on ? view.size : 1)); world.updateMatrixWorld(true); shadowKey = ''; lodAt = 0; glass.position.set(arBig ? 1.25 : 0.55, 0.42, -0.2).applyQuaternion(world.quaternion).add(world.position); glass.quaternion.copy(world.quaternion); glass.text(t({ en: 'Smart city twin', hi: 'स्मार्ट सिटी' }), t({ en: 'Pinch or tap to change the time of day.', hi: 'दिन का समय बदलने के लिए टैप करें।' })); };
+const guide = arGuide($('overlay'), 'table', () => (view.on ? view.place() : kit.placer.place()));
+const view = new CameraView({ scene, camera, world, canvas, video: $('cam'), eye: 0.72, pinch: 'size', turn: true, onState: guide, onSize: () => arScale(), onPlaced: () => kit.onPlaced() });
 const kit = new XRKit({ renderer, scene, camera, rig, world, height, free, overlay: $('overlay'), targets: () => glass.buttons, onTarget: (o) => { o.userData.act(); glass.buttons.forEach((b) => b.userData.paint()); },
-  onStart(m) { mode = m === 'ar' ? 'table' : 'vr'; walker.enabled = orbit.enabled = false; hero.visible = false; document.body.classList.remove('film', 'driving'); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25; if (m === 'ar') { sky.visible = outer.visible = false; land.forEach((o) => { o.visible = false; }); hint({ en: 'Point at a table or the floor, then tap to place the city.', hi: 'फ़ोन को मेज़ या फ़र्श की ओर करें, फिर शहर रखने के लिए टैप करें।' }); } else rig.position.set(PLACES[0].at[0], 0.15, PLACES[0].at[1]); shadowKey = ''; lodAt = 0; },
-  onPlaced() { arScale(); glass.visible = true; hint(null); },
-  onEnd() { sky.visible = outer.visible = true; land.forEach((o) => { o.visible = true; }); glass.visible = false; renderer.toneMapping = THREE.NoToneMapping; resize(); startWalk(); } });
+  onStart(m) { mode = m === 'ar' ? 'table' : 'vr'; walker.enabled = orbit.enabled = false; hero.visible = false; document.body.classList.remove('film', 'driving'); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25; if (m === 'ar') { sky.visible = outer.visible = false; land.forEach((o) => { o.visible = false; }); hint(null); } else rig.position.set(PLACES[0].at[0], 0.15, PLACES[0].at[1]); shadowKey = ''; lodAt = 0; },
+  onPlaced() { arScale(); glass.visible = true; guide(null); },
+  onEnd() { guide(null); sky.visible = outer.visible = true; land.forEach((o) => { o.visible = true; }); glass.visible = false; renderer.toneMapping = THREE.NoToneMapping; resize(); startWalk(); } });
 const base = new THREE.Group(), slabM = city(std({ ...asphalt, map: null, normalMap: null, roughnessMap: null, color: '#3a3c3e', vertexColors: false }));
 for (const [x0, x1, y0, y1] of [[-W2 - 6, P.rx0, -6, -0.05], [P.rx1, W2 + 6, -6, -0.05], [P.rx0, P.rx1, -6, P.WZ - 0.6]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, H2 * 2 + 12), slabM); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0); base.add(m); }
 base.visible = false; world.add(base);
+kit.placer.onState = guide; kit.placer.onSettle = () => arScale();
+const enterView = async () => { try { await view.start(); } catch (err) { console.error(err); view.stop(); guide(null); hint({ en: 'The camera and motion need your permission. Allow them, then try again.', hi: 'कैमरा और मोशन की अनुमति चाहिए। अनुमति देकर फिर कोशिश करें।' }); setTimeout(() => hint(null), 5000); return; } kit.onStart('ar'); };
+const leaveView = () => { view.stop(); world.scale.setScalar(1); world.updateMatrixWorld(true); camera.position.set(0, 0, 0); kit.onEnd(); };
+canvas.addEventListener('pointerup', (e) => { if (!view.on || view.placing || performance.now() - (view.justPlaced ?? 0) < 350 || view.moved > 14) return; const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera); const h = r.intersectObjects(glass.buttons, false)[0]; if (h) kit.onTarget(h.object); });
 const enter = async (m) => { try { await kit.start(m); } catch (err) { console.error(err); hint({ en: 'This did not start. Allow the camera or connect the headset, then try again.', hi: 'शुरू नहीं हुआ। कैमरे की अनुमति दें या हेडसेट जोड़ें, फिर कोशिश करें।' }); setTimeout(() => hint(null), 5000); } };
 function hint(e) { $('hint').hidden = !e; if (e) $('hint').textContent = t(e); }
 document.querySelectorAll('#overlay button, #overlay input').forEach((el) => el.addEventListener('beforexrselect', (e) => e.preventDefault()));
@@ -253,13 +261,13 @@ document.querySelectorAll('#overlay button, #overlay input').forEach((el) => el.
 const support = await xrSupport();
 PLACES.forEach((p, i) => { const b = document.createElement('button'); b.addEventListener('click', () => goTo(i)); $('places').append(b); });
 function ui() {
-  [['walk', 'walk'], ['drive', 'drive'], ['air', 'air'], ['film', 'film']].forEach(([id, m]) => $(id).setAttribute('aria-pressed', mode === m)); $('timebox').hidden = mode === 'film'; $('vr').hidden = !support.vr; $('ar').hidden = !support.ar;
+  [['walk', 'walk'], ['drive', 'drive'], ['air', 'air'], ['film', 'film']].forEach(([id, m]) => $(id).setAttribute('aria-pressed', mode === m)); $('timebox').hidden = mode === 'film'; $('vr').hidden = !support.vr; $('ar').hidden = !(support.ar || CameraView.possible);
   [...$('places').children].forEach((b, i) => { b.textContent = t(PLACES[i]); b.setAttribute('aria-current', PLACES[i] === dest && mode === 'drive'); });
   const K = { walk: phone ? { en: 'Left thumb walks, right thumb looks.', hi: 'बाएँ अँगूठे से चलें, दाएँ से देखें।' } : { en: 'W A S D to walk, drag to look, Shift to run.', hi: 'चलने के लिए W A S D, देखने के लिए खींचें, दौड़ने के लिए Shift।' }, drive: phone ? { en: 'Pick a place on the map for a route.', hi: 'रास्ता देखने के लिए नक्शे पर जगह चुनें।' } : { en: 'Arrow keys drive, Space brakes, C changes the camera. Pick a place for a route.', hi: 'गाड़ी के लिए ऐरो कुंजियाँ, ब्रेक के लिए Space, कैमरा बदलने के लिए C। रास्ते के लिए जगह चुनें।' }, air: { en: 'Drag to turn, scroll to zoom. Pick a place to land there.', hi: 'घुमाने के लिए खींचें, ज़ूम के लिए स्क्रॉल करें। किसी जगह उतरने के लिए उसे चुनें।' } }[mode]; $('keys').hidden = !K; if (K) $('keys').textContent = t(K);
 }
 let hood = false; addEventListener('keydown', (e) => { if (e.code === 'KeyC') hood = !hood; });
 $('walk').addEventListener('click', () => startWalk()); $('drive').addEventListener('click', () => startDrive()); $('air').addEventListener('click', startAir); $('film').addEventListener('click', () => { film.i = film.t = 0; setMode('film'); });
-$('vr').addEventListener('click', () => enter('vr')); $('ar').addEventListener('click', () => enter('ar')); $('exit').addEventListener('click', () => kit.session?.end()); $('again').addEventListener('click', () => { kit.placer.move(); glass.visible = false; });
+$('vr').addEventListener('click', () => enter('vr')); $('ar').addEventListener('click', () => (support.ar ? enter('ar') : enterView())); $('exit').addEventListener('click', () => (view.on ? leaveView() : kit.session?.end())); $('again').addEventListener('click', () => { if (view.on) view.move(); else kit.placer.move(); glass.visible = false; });
 $('hour').addEventListener('input', (e) => { hourTo = Number(e.target.value); }); i18n.listeners.push(ui);
 function resize() { if (renderer.xr.isPresenting) return; const w = innerWidth, h = innerHeight; renderer.setPixelRatio(pixelScale); renderer.setSize(w, h, false); camera.aspect = w / h; if (mode === 'walk' || mode === 'drive') camera.fov = camera.aspect < 1 ? 74 : 60; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
@@ -267,7 +275,7 @@ addEventListener('resize', resize);
 // ---------- Frame ----------
 let last = performance.now(); const eyeW = new THREE.Vector3(), eyeL = new THREE.Vector3(), look = new THREE.Vector3();
 function step(dt, now, frame) {
-  const time = now / 1000; S.uTime.value = time; const xr = renderer.xr.isPresenting; kit.frame(dt, time, frame);
+  const time = now / 1000; S.uTime.value = time; const xr = renderer.xr.isPresenting || view.on; if (view.on) view.frame(); kit.frame(dt, time, frame);
   if (mode === 'film') runFilm(dt);
   else if (mode === 'walk') walker.update(dt, camera);
   else if (mode === 'drive') {
@@ -285,4 +293,4 @@ function step(dt, now, frame) {
 }
 await fontsReady(); initLang($('lang')); ui(); resize(); setMode('film'); $('load').classList.add('done'); setTimeout(() => { $('load').hidden = true; }, 1200);
 run(renderer, { draw: (dt, now, frame) => { last = now; step(dt, now, frame); }, slower: () => { if (pixelScale > 0.62) { pixelScale *= 0.85; resize(); } }, resting: () => mode === 'film' });
-window.sample = { stage: { renderer, step: (dt, f = null) => { last += dt * 1000; step(dt, last, f); }, frameFns: [] }, film, startWalk, startDrive, startAir, setMode, car, walker, PLACES, setHour: (h) => { hour = hourTo = h; }, camera, cine, orbit, SHOTS, kit, hoodOn: (v) => { hood = v; }, goTo, world, S };
+window.sample = { stage: { renderer, step: (dt, f = null) => { last += dt * 1000; step(dt, last, f); }, frameFns: [] }, film, startWalk, startDrive, startAir, setMode, car, walker, PLACES, setHour: (h) => { hour = hourTo = h; }, camera, cine, orbit, SHOTS, kit, view, enterView, arInfo: () => (view.on ? { way: 'camera view', ...view.info } : { way: mode === 'table' ? 'WebXR' : mode, ...kit.placer.info }), hoodOn: (v) => { hood = v; }, goTo, world, S };

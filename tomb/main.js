@@ -4,6 +4,8 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { run } from '../assets/pace.js';
+import { CameraView } from '../assets/look.js';
+import { arGuide } from '../assets/arguide.js';
 import { Cine, Walker } from '../assets/cine.js';
 import { TextPanel, ARPlacer, xrSupport, fontsReady, initLang, i18n, t } from '../assets/common.js';
 import { shared, weather } from './stone.js';
@@ -165,7 +167,7 @@ water.material.uniforms.uNoise.value = shared.uNoise.value;
 water.rotation.x = -Math.PI / 2; water.position.set(0, WATER_Y, -33.6); water.renderOrder = 2;
 world.add(water);
 const mirrorHook = water.onBeforeRender;
-water.onBeforeRender = (...a) => { if (renderer.xr.isPresenting) return; const was = [outside.visible, dust.visible]; dust.visible = false; mirrorHook.apply(water, a); [outside.visible, dust.visible] = was; };
+water.onBeforeRender = (...a) => { if (renderer.xr.isPresenting || xr.mode === 'ar') return; const was = [outside.visible, dust.visible]; dust.visible = false; mirrorHook.apply(water, a); [outside.visible, dust.visible] = was; };
 
 // ---------- Flames, dust, fireflies, falling leaves, birds ----------
 const FLAMES = LAMPS.map(([x, y, z]) => new THREE.Vector3(x, y + 1.05, z));
@@ -198,7 +200,7 @@ const state = { hour: 0, hourTo: 0, lamp: [0, 0, 0, 0], lampTo: [0, 0, 0, 0], op
 const C1 = new THREE.Color(), C2 = new THREE.Color();
 const vol = cine.mVol.uniforms;
 function applyLight(time) {
-  const h = state.hour, day = 1 - THREE.MathUtils.smoothstep(h, 0.15, 0.75), dusk = Math.exp(-(((h - 0.45) / 0.18) ** 2)), xr = renderer.xr.isPresenting;
+  const h = state.hour, day = 1 - THREE.MathUtils.smoothstep(h, 0.15, 0.75), dusk = Math.exp(-(((h - 0.45) / 0.18) ** 2)), xr = renderer.xr.isPresenting || document.body.classList.contains('in-ar');
   sun.color.set('#ffdfb4').lerp(C1.set('#ffb684'), Math.min(1, h * 2)).lerp(C2.set('#8fb0e0'), THREE.MathUtils.smoothstep(h, 0.7, 1));
   sun.intensity = 6.2 * day + 0.30 * THREE.MathUtils.smoothstep(h, 0.75, 1);
   shared.uBounce.value.copy(sun.color).multiplyScalar((sun.intensity / 5) * 4.6);
@@ -354,23 +356,34 @@ const ar = { big: false };
 const xr = { mode: null, session: null };
 const stageLike = { scene, camera, renderer, frameFns: [], onFrame(fn) { this.frameFns.push(fn); }, set onEmptySelect(_) { /* selection is handled above */ } };
 const placer = new ARPlacer(stageLike, world);
-function arScale() { world.scale.setScalar(ar.big ? 1 / 9 : 1 / 22); world.updateMatrixWorld(true); aimSun(); dockGlass(); }
-function dockGlass() { v1.set(ar.big ? 1.05 : 0.62, 0.52, -0.42).applyQuaternion(world.quaternion).add(world.position); glass.position.copy(v1); glass.quaternion.copy(world.quaternion); }
+placer.onSettle = () => dockGlass();
+function arScale() { world.scale.setScalar((ar.big ? 1 / 9 : 1 / 22) * (view.on ? view.size : 1)); world.updateMatrixWorld(true); aimSun(); dockGlass(); }
+function dockGlass() { v1.set(ar.big ? 1.05 : 0.62, 0.52, -0.42).multiplyScalar(view.on ? Math.max(1, view.size) : 1).applyQuaternion(world.quaternion).add(world.position); glass.position.copy(v1); glass.quaternion.copy(world.quaternion); }
 const plaza = model.scene.children.filter((o) => /^plaza__floor/.test(o.name));
+const guide = arGuide($('overlay'), 'floor', () => (view.on ? view.place() : placer.place())); placer.onState = guide;
+const view = new CameraView({ scene, camera, world, canvas, video: $('cam'), pinch: 'size', turn: true, onState: guide, onSize: () => arScale(), onPlaced: () => { arScale(); glass.visible = true; paint(); guide(null); sound.bloom(); } });
+/** Leaves only the well itself, seen through its opening. */
+function floorOnly(on) { outside.visible = sky.visible = !on; plaza.forEach((o) => { o.visible = !on; }); mask.visible = on; dust.visible = !on; water.material.uniforms.mirror.value = on ? 0 : 1; if (on) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.5; } else renderer.toneMapping = THREE.NoToneMapping; }
+async function enterView() {
+  try { sound.start(); await view.start(); } catch (err) { console.error(err); view.stop(); guide(null); hint({ en: 'The camera and motion need your permission. Allow them, then try again.', hi: 'कैमरा और मोशन की अनुमति चाहिए। अनुमति देकर फिर कोशिश करें।' }); setTimeout(() => hint(null), 5000); return; }
+  film.on = false; walkMode = walker.enabled = false; xr.mode = 'ar'; document.body.classList.remove('film'); floorOnly(true); beam.visible = true; setHour(0.02, true); hint(null);
+}
+function leaveView() { guide(null); view.stop(); xr.mode = null; world.scale.setScalar(1); world.updateMatrixWorld(true); camera.position.set(0, 0, 0); floorOnly(false); glass.visible = beam.visible = false; resize(); aimSun(); startWalk(); }
+canvas.addEventListener('pointerup', (e) => { if (!view.on || view.placing || performance.now() - (view.justPlaced ?? 0) < 350 || view.moved > 14) return; ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera); const h = ray.intersectObjects([...hits, ...glass.buttons], false)[0]; if (h?.object.userData.act) h.object.userData.act(); else if (h) light(h.object.userData.group); });
 async function enterXR(mode) {
   const isAR = mode === 'ar';
   try {
     sound.start();
-    const init = isAR ? { requiredFeatures: ['hit-test'], optionalFeatures: ['local-floor', 'dom-overlay', 'hand-tracking'], domOverlay: { root: $('overlay') } } : { optionalFeatures: ['local-floor', 'hand-tracking'] };
+    const init = isAR ? { requiredFeatures: ['hit-test'], optionalFeatures: ['local-floor', 'dom-overlay', 'anchors', 'hand-tracking'], domOverlay: { root: $('overlay') } } : { optionalFeatures: ['local-floor', 'hand-tracking'] };
     const session = await navigator.xr.requestSession(isAR ? 'immersive-ar' : 'immersive-vr', init);
     film.on = false; walkMode = walker.enabled = false; Object.assign(xr, { mode, session }); document.body.classList.remove('film'); document.body.classList.add(isAR ? 'in-ar' : 'in-vr');
-    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.5; renderer.xr.setReferenceSpaceType(isAR ? 'local' : 'local-floor');
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.5; renderer.xr.setReferenceSpaceType(isAR ? 'local' : 'local-floor'); if (isAR && phone) renderer.xr.setFramebufferScaleFactor(0.8);
     water.material.uniforms.mirror.value = 0; dust.visible = !isAR; beam.visible = true;
-    session.addEventListener('end', () => { placer.stop(); world.scale.setScalar(1); world.updateMatrixWorld(true); rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); camera.position.set(0, 0, 0);
+    session.addEventListener('end', () => { guide(null); placer.stop(); world.scale.setScalar(1); world.updateMatrixWorld(true); rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); camera.position.set(0, 0, 0);
       outside.visible = sky.visible = true; plaza.forEach((o) => { o.visible = true; }); mask.visible = glass.visible = beam.visible = lampInHand.visible = caption3d.visible = false; dust.visible = true; scene.fog = null; renderer.toneMapping = THREE.NoToneMapping; water.material.uniforms.mirror.value = 1;
       Object.assign(xr, { mode: null, session: null }); document.body.classList.remove('in-ar', 'in-vr'); resize(); aimSun(); startWalk(); });
     await renderer.xr.setSession(session);
-    if (isAR) { outside.visible = sky.visible = false; plaza.forEach((o) => { o.visible = false; }); mask.visible = true; setHour(0.02, true); hint({ en: 'Point at the floor, then tap to open it.', hi: 'फ़ोन को फ़र्श की ओर करें, फिर उसे खोलने के लिए टैप करें।' }); await placer.start(session, () => { arScale(); glass.visible = true; paint(); hint(null); sound.bloom(); }); } else { setHour(0.02, true); state.lampTo.fill(0); state.openTo = 0; rig.position.set(0, 0, 4.6); lampInHand.visible = true; aimSun(); say(STORY.start, 9000); }
+    if (isAR) { outside.visible = sky.visible = false; plaza.forEach((o) => { o.visible = false; }); mask.visible = true; setHour(0.02, true); hint(null); await placer.start(session, () => { arScale(); glass.visible = true; paint(); guide(null); sound.bloom(); }); } else { setHour(0.02, true); state.lampTo.fill(0); state.openTo = 0; rig.position.set(0, 0, 4.6); lampInHand.visible = true; aimSun(); say(STORY.start, 9000); }
   } catch (err) { console.error(err); hint({ en: 'This did not start. Allow the camera or connect the headset, then try again.', hi: 'शुरू नहीं हुआ। कैमरे की अनुमति दें या हेडसेट जोड़ें, फिर कोशिश करें।' }); setTimeout(() => hint(null), 5000); }
 }
 function hint(entry) { $('hint').hidden = !entry; if (entry) $('hint').textContent = t(entry); }
@@ -381,15 +394,15 @@ $('film').addEventListener('click', () => { sound.start(); startFilm(); });
 $('walk').addEventListener('click', () => { sound.start(); startWalk(); });
 $('water').addEventListener('click', () => { sound.start(); startWalk(0.2, 26.4); });
 $('vr').addEventListener('click', () => enterXR('vr'));
-$('ar').addEventListener('click', () => enterXR('ar'));
-$('exit').addEventListener('click', () => xr.session?.end());
-$('again').addEventListener('click', () => { placer.move(); glass.visible = false; });
+$('ar').addEventListener('click', () => (support.ar ? enterXR('ar') : enterView()));
+$('exit').addEventListener('click', () => (view.on ? leaveView() : xr.session?.end()));
+$('again').addEventListener('click', () => { if (view.on) view.move(); else placer.move(); glass.visible = false; });
 $('hour').addEventListener('input', (e) => { state.hourTo = Number(e.target.value); });
 $('mute').addEventListener('click', () => { sound.toggle(); ui(); });
 const support = await xrSupport();
 function ui() {
   $('walk').setAttribute('aria-pressed', walkMode); $('film').setAttribute('aria-pressed', film.on); $('timebox').hidden = film.on;
-  $('mute').textContent = t(sound.on ? { en: 'Sound on', hi: 'आवाज़ चालू' } : { en: 'Sound off', hi: 'आवाज़ बंद' }); $('vr').hidden = !support.vr; $('ar').hidden = !support.ar;
+  $('mute').textContent = t(sound.on ? { en: 'Sound on', hi: 'आवाज़ चालू' } : { en: 'Sound off', hi: 'आवाज़ बंद' }); $('vr').hidden = !support.vr; $('ar').hidden = !(support.ar || CameraView.possible);
   $('keys').textContent = t(phone ? { en: 'Left thumb walks, right thumb looks. Tap a lamp to light it.', hi: 'बाएँ अँगूठे से चलें, दाएँ से देखें। दीया जलाने के लिए उस पर टैप करें।' } : { en: 'W A S D to walk, drag to look, Shift to go faster. Click a lamp to light it.', hi: 'चलने के लिए W A S D, देखने के लिए खींचें, तेज़ चलने के लिए Shift। दीया जलाने के लिए उस पर क्लिक करें।' }); $('keys').hidden = !walkMode;
 }
 function paint() { ui(); glass.head.set(t({ en: 'The sunken tomb', hi: 'धँसी हुई समाधि' }), t({ en: 'Three floors below ground, with water at the bottom.', hi: 'ज़मीन से तीन मंज़िल नीचे, सबसे नीचे पानी।' }), '#00000000'); glass.night.set(t(state.hourTo > 0.5 ? { en: 'Day', hi: 'दिन' } : { en: 'Night', hi: 'रात' })); glass.size.set(t(ar.big ? { en: 'Smaller', hi: 'छोटा' } : { en: 'Larger', hi: 'बड़ा' })); }
@@ -406,7 +419,7 @@ addEventListener('resize', resize);
 let last = performance.now(), said = -1;
 function step(dt, now, frame) {
   const time = now / 1000; shared.uTime.value = time; water.material.uniforms.time.value = time;
-  const presenting = renderer.xr.isPresenting;
+  const presenting = renderer.xr.isPresenting || view.on; if (view.on) view.frame();
   for (const fn of stageLike.frameFns) fn(dt, time, frame);
   if (film.on) runFilm(dt); else if (walkMode && !presenting) walker.update(dt, camera); else if (xr.mode === 'vr') vrInput(dt);
   if (!film.on) state.hour += (state.hourTo - state.hour) * (1 - Math.exp(-dt * 0.55));
@@ -434,4 +447,4 @@ world.updateMatrixWorld(true); aimSun(); cine.bakeSun(scene, SUN, B(0, 20, -3), 
 dust.material.uniforms.sunVP.value = vol.sunVP.value; dust.material.uniforms.tSun.value = vol.tSun.value;
 resize(); startFilm(); $('load').classList.add('done'); setTimeout(() => { $('load').hidden = true; }, 1200);
 run(renderer, { draw: (dt, now, frame) => { last = now; step(dt, now, frame); }, slower: () => { if (pixelScale > 0.62) { pixelScale *= 0.85; resize(); } }, resting: () => film.on });
-window.sample = { stage: { renderer, step: (dt, f = null) => { last += dt * 1000; step(dt, last, f); }, frameFns: [] }, film, state, startWalk, startFilm, walker, light, setHour, SHOTS, camera, cine, world, xr, arScale, shared };
+window.sample = { stage: { renderer, step: (dt, f = null) => { last += dt * 1000; step(dt, last, f); }, frameFns: [] }, film, state, startWalk, startFilm, walker, light, setHour, SHOTS, camera, cine, world, xr, arScale, shared, view, enterView, placer, arInfo: () => (view.on ? { way: 'camera view', ...view.info } : { way: xr.mode === 'ar' ? 'WebXR' : xr.mode ?? 'screen', ...placer.info }) };

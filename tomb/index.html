@@ -12,6 +12,7 @@
 <script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
 </head>
 <body class="film">
+<video id="cam" playsinline muted hidden></video>
 <canvas id="view" tabindex="0" aria-label="A carved stone tomb below ground, with sunlight falling on a golden lotus in the water"></canvas>
 <div id="overlay">
   <header class="top">
@@ -40,6 +41,7 @@
 </div>
 <div id="load"><p data-hi="पत्थर तराशे जा रहे हैं">Opening the tomb</p><div><i id="bar"></i></div></div>
 <script src="../assets/guard.js"></script>
+<script type="module" src="../assets/check.js"></script>
 <script type="module" src="main.js"></script>
 </body>
 </html>

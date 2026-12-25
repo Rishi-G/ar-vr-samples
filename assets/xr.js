@@ -38,8 +38,9 @@ export class XRKit {
   async support() { return xrSupport(); }
   async start(mode) {
     const isAR = mode === 'ar', { renderer } = this;
-    const session = await navigator.xr.requestSession(isAR ? 'immersive-ar' : 'immersive-vr', isAR ? { requiredFeatures: ['hit-test'], optionalFeatures: ['local-floor', 'dom-overlay', 'hand-tracking'], domOverlay: { root: this.overlay } } : { optionalFeatures: ['local-floor', 'hand-tracking'] });
+    const session = await navigator.xr.requestSession(isAR ? 'immersive-ar' : 'immersive-vr', isAR ? { requiredFeatures: ['hit-test'], optionalFeatures: ['local-floor', 'dom-overlay', 'anchors', 'hand-tracking'], domOverlay: { root: this.overlay } } : { optionalFeatures: ['local-floor', 'hand-tracking'] });
     this.session = session; this.mode = mode; document.body.classList.add(isAR ? 'in-ar' : 'in-vr'); this.onStart(mode);
+    if (isAR && matchMedia('(pointer: coarse)').matches) renderer.xr.setFramebufferScaleFactor(0.8);
     renderer.xr.setReferenceSpaceType(isAR ? 'local' : 'local-floor');
     session.addEventListener('end', () => { this.placer.stop(); this.world.scale.setScalar(1); this.world.updateMatrixWorld(true); this.rig.position.set(0, 0, 0); this.rig.rotation.set(0, 0, 0); this.mode = this.session = null; document.body.classList.remove('in-ar', 'in-vr'); this.onEnd(); });
     await renderer.xr.setSession(session);
