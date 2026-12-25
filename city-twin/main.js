@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { run } from '../assets/pace.js';
 import { CameraView } from '../assets/look.js';
 import { arGuide } from '../assets/arguide.js';
+import { playMode, thumbStick } from '../assets/play.js';
 import { Cine, Walker } from '../assets/cine.js';
 import { followShadow, fontsReady, initLang, i18n, t, xrSupport } from '../assets/common.js';
 import { XRKit, Glass } from '../assets/xr.js';
@@ -161,7 +162,7 @@ function poseCar() {
   wheels.forEach(({ st, w, s, front, x, z }, i) => { st.rotation.y = front ? car.steer : 0; w.rotation.z = car.spin * s; const body = car.y + x * car.pitch - z * car.roll, g = mode === 'drive' && !car.glide ? car.wheel[wheelAt[i]] : car.y; st.position.y += (0.345 + THREE.MathUtils.clamp(g - body, -0.09, 0.10) - st.position.y) * 0.35; });
 }
 function drive(dt, time) {
-  const k = walker.keys; Object.assign(keysNow, { up: k.has('ArrowUp') || k.has('KeyW'), down: k.has('ArrowDown') || k.has('KeyS'), left: k.has('ArrowLeft') || k.has('KeyA'), right: k.has('ArrowRight') || k.has('KeyD'), brake: k.has('Space') });
+  const k = walker.keys; Object.assign(keysNow, { up: k.has('ArrowUp') || k.has('KeyW'), down: k.has('ArrowDown') || k.has('KeyS'), left: k.has('ArrowLeft') || k.has('KeyA'), right: k.has('ArrowRight') || k.has('KeyD'), brake: k.has('Space'), steer });
   D.step(dt, keysNow, time); for (const e of D.events.splice(0)) knock(e);
 }
 // Things that give way: lamp posts at speed, benches and carts at a touch.
@@ -186,8 +187,11 @@ const solids = placed.filter((o) => P.sizes[o.name]).map((o) => { const [w, d] =
 const height = (x, z) => { const y = -z; if (x > P.rx0 && x < P.rx1) { for (let j = 0; j <= P.NY; j++) if (y > YR(j) && y < YR(j) + P.RD) return 0; const d = Math.min(x - P.rx0, P.rx1 - x); return d < 6 ? 0.15 : 0.15 - 0.32 * Math.ceil((d - 6) / 0.55); } return inBlock(x, y, 0) ? 0.15 : 0; };
 const free = (x, z) => { if (Math.abs(x) > W2 - 0.5 || Math.abs(z) > H2 - 0.5) return false; if (x > P.rx0 && x < P.rx1) { const y = -z; let bridge = false; for (let j = 0; j <= P.NY; j++) if (y > YR(j) + 0.6 && y < YR(j) + P.RD - 0.6) bridge = true; if (!bridge && Math.min(x - P.rx0, P.rx1 - x) > 11) return false; } return !solids.some(([a, b, c, d]) => x > a && x < b && z > c && z < d); };
 const walker = new Walker(canvas, { speed: 2.3, ground: height, block: (n, p) => (free(n.x, n.z) ? n : free(n.x, p.z) ? (n.z = p.z, n) : free(p.x, n.z) ? (n.x = p.x, n) : p.clone()) });
-walker.onStick = (s) => { const k = $('stick'); k.hidden = !s; if (s) { k.style.left = `${s.x}px`; k.style.top = `${s.y}px`; k.firstElementChild.style.transform = `translate(${s.dx * 40}px, ${s.dy * 40}px)`; } };
-document.querySelectorAll('.pad button').forEach((b) => { const k = b.dataset.k; b.addEventListener('pointerdown', (e) => { e.preventDefault(); walker.keys.add(k); b.setPointerCapture(e.pointerId); }); for (const ev of ['pointerup', 'pointercancel']) b.addEventListener(ev, () => walker.keys.delete(k)); });
+document.querySelectorAll('#pedals button').forEach((b) => { const k = b.dataset.k; b.addEventListener('pointerdown', (e) => { e.preventDefault(); walker.keys.add(k); b.classList.add('on'); b.setPointerCapture(e.pointerId); }); for (const ev of ['pointerup', 'pointercancel']) b.addEventListener(ev, () => { walker.keys.delete(k); b.classList.remove('on'); }); });
+// Steering on a phone: the thumb slides, and the car turns as far as the thumb has gone.
+let steer = 0; const turnWheel = (v) => { steer = -Math.sign(v) * Math.max(0, (Math.abs(v) - 0.06) / 0.94) ** 1.35; $('wheel').querySelector('i').style.transform = `translateX(${v * ($('wheel').clientWidth / 2 - 38)}px)`; };
+{ const w = $('wheel'); let id = null; const at = (e) => { const r = w.getBoundingClientRect(); turnWheel(THREE.MathUtils.clamp((e.clientX - r.left - r.width / 2) / (r.width / 2 - 34), -1, 1)); };
+  w.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; w.setPointerCapture(id); at(e); }); w.addEventListener('pointermove', (e) => { if (e.pointerId === id) at(e); }); for (const ev of ['pointerup', 'pointercancel']) w.addEventListener(ev, (e) => { if (e.pointerId === id) { id = null; turnWheel(0); } }); }
 
 // ---------- Light through the day ----------
 let hour = 16.6, hourTo = 16.6, sunHour = 16.6, sunAt = -1, sunKey = '', placeKey = '', sunBake = false, sunDrawn = 0;
@@ -259,12 +263,14 @@ const PLACES = [
 let mode = 'film', dest = null, fly = null;
 const setMode = (m) => {
   mode = m; walker.enabled = m === 'walk'; orbit.enabled = m === 'air'; document.body.classList.toggle('film', m === 'film'); document.body.classList.toggle('driving', m === 'drive'); hero.visible = m === 'drive'; cine.settings.fade = 0; cine.settings.aperture = 0; walker.keys.clear();
-  $('speed').hidden = m !== 'drive'; $('padl').hidden = $('padr').hidden = !(phone && m === 'drive'); $('places').hidden = m === 'film'; $('map').hidden = m === 'film' || m === 'air'; camera.fov = m === 'air' ? 38 : camera.aspect < 1 ? 74 : 60; camera.updateProjectionMatrix(); sunKey = ''; lodSig = -1; ui(); canvas.focus({ preventScroll: true });
+  $('speed').hidden = m !== 'drive'; $('wheel').hidden = $('pedals').hidden = !(phone && m === 'drive'); turnWheel(0); if (m === 'film') play.stop(); else play.start(); $('places').hidden = m === 'film'; $('map').hidden = m === 'film' || m === 'air'; camera.fov = m === 'air' ? 38 : camera.aspect < 1 ? 74 : 60; camera.updateProjectionMatrix(); sunKey = ''; lodSig = -1; ui(); canvas.focus({ preventScroll: true });
 };
+const carryOn = () => { play.start(); walker.enabled = mode === 'walk'; orbit.enabled = mode === 'air' && !fly; canvas.focus({ preventScroll: true }); };
+const play = playMode({ overlay: $('overlay'), rest: thumbStick($('stick'), walker), go: carryOn, pause: () => { walker.enabled = orbit.enabled = false; walker.keys.clear(); walker.stick = walker.look = null; turnWheel(0); document.querySelectorAll('#pedals .on').forEach((b) => b.classList.remove('on')); } });
 const startWalk = (p = PLACES[0]) => { walker.place(p.at[0], p.at[1], p.yaw, p.pitch ?? 0.04); setMode('walk'); };
 const startDrive = (x = XR(1) + P.RD + 6, z = -(YR(1) + P.RD * 0.63), a = 0) => { standUp(); D.place(x, z, a); setMode('drive'); chaseCam(0, true); };
 const startAir = () => { orbit.target.set(-20, 12, 0); camera.position.set(-150, 118, 205); setMode('air'); orbit.update(); };
-function goTo(i) { const p = PLACES[i]; if (mode === 'drive') { dest = dest === p ? null : p; ui(); return; } if (mode === 'air') { const b = new THREE.Vector3(p.at[0], height(...p.at) + 1.65, p.at[1]); fly = { t: 0, a: camera.position.clone(), b, qa: camera.quaternion.clone(), qb: new THREE.Quaternion().setFromEuler(new THREE.Euler(p.pitch ?? 0.04, p.yaw, 0, 'YXZ')), p }; orbit.enabled = false; return; } startWalk(p); }
+function goTo(i) { const p = PLACES[i]; if (play.open) carryOn(); if (mode === 'drive') { dest = dest === p ? null : p; ui(); return; } if (mode === 'air') { const b = new THREE.Vector3(p.at[0], height(...p.at) + 1.65, p.at[1]); fly = { t: 0, a: camera.position.clone(), b, qa: camera.quaternion.clone(), qb: new THREE.Quaternion().setFromEuler(new THREE.Euler(p.pitch ?? 0.04, p.yaw, 0, 'YXZ')), p }; orbit.enabled = false; return; } startWalk(p); }
 const mapC = $('map').getContext('2d'), mapS = Math.min(416 / (W2 * 2), 296 / (H2 * 2)), mx = (x) => 208 + x * mapS, my = (z) => 148 + z * mapS;
 function route() { // along the streets to the chosen place
   if (!dest) return null; const near = (v, f, n) => { let b = 0, bd = 1e9; for (let i = 0; i <= n; i++) { const d = Math.abs(f(i) + P.RD / 2 - v); if (d < bd) { bd = d; b = f(i) + P.RD / 2; } } return b; };
@@ -305,9 +311,9 @@ let arBig = false; const arScale = (live) => { world.scale.setScalar((arBig ? 1 
 const guide = arGuide($('overlay'), 'table', (drop) => (view.on ? view.place() : kit.placer.place(drop)));
 const view = new CameraView({ scene, camera, world, canvas, video: $('cam'), eye: 0.72, pinch: 'size', turn: true, onState: guide, onSize: () => arScale(), onPlaced: () => kit.onPlaced() });
 const kit = new XRKit({ renderer, scene, camera, rig, world, height, free, overlay: $('overlay'), targets: () => glass.buttons, onTarget: (o) => { o.userData.act(); glass.buttons.forEach((b) => b.userData.paint()); },
-  onStart(m) { mode = m === 'ar' ? 'table' : 'vr'; walker.enabled = orbit.enabled = false; hero.visible = false; document.body.classList.remove('film', 'driving'); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25; if (m === 'ar') { sky.visible = outer.visible = false; land.forEach((o) => { o.visible = false; }); hint(null); } else rig.position.set(PLACES[0].at[0], 0.15, PLACES[0].at[1]); sunKey = ''; lodSig = -1; },
+  onStart(m) { mode = m === 'ar' ? 'table' : 'vr'; walker.enabled = orbit.enabled = false; hero.visible = false; document.body.classList.remove('film', 'driving'); play.stop(true); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25; if (m === 'ar') { sky.visible = outer.visible = false; land.forEach((o) => { o.visible = false; }); hint(null); } else rig.position.set(PLACES[0].at[0], 0.15, PLACES[0].at[1]); sunKey = ''; lodSig = -1; },
   onPlaced() { arScale(); glass.visible = true; guide(null); },
-  onEnd() { guide(null); sky.visible = outer.visible = true; land.forEach((o) => { o.visible = true; }); glass.visible = false; renderer.toneMapping = THREE.NoToneMapping; resize(); startWalk(); } });
+  onEnd() { guide(null); sky.visible = outer.visible = true; land.forEach((o) => { o.visible = true; }); glass.visible = false; renderer.toneMapping = THREE.NoToneMapping; resize(); startWalk(); play.menu(); } });
 const base = new THREE.Group(), slabM = city(std({ ...asphalt, map: null, normalMap: null, roughnessMap: null, color: '#3a3c3e', vertexColors: false }));
 for (const [x0, x1, y0, y1] of [[-W2 - 6, P.rx0, -6, -0.05], [P.rx1, W2 + 6, -6, -0.05], [P.rx0, P.rx1, -6, P.WZ - 0.6]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, H2 * 2 + 12), slabM); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0); base.add(m); }
 base.visible = false; world.add(base);
@@ -325,7 +331,7 @@ PLACES.forEach((p, i) => { const b = document.createElement('button'); b.addEven
 function ui() {
   [['walk', 'walk'], ['drive', 'drive'], ['air', 'air'], ['film', 'film']].forEach(([id, m]) => $(id).setAttribute('aria-pressed', mode === m)); $('timebox').hidden = mode === 'film'; $('vr').hidden = !support.vr; $('ar').hidden = !(support.ar || CameraView.possible);
   [...$('places').children].forEach((b, i) => { b.textContent = t(PLACES[i]); b.setAttribute('aria-current', PLACES[i] === dest && mode === 'drive'); });
-  const K = { walk: phone ? { en: 'Left thumb walks, right thumb looks.', hi: 'बाएँ अँगूठे से चलें, दाएँ से देखें।' } : { en: 'W A S D to walk, drag to look, Shift to run.', hi: 'चलने के लिए W A S D, देखने के लिए खींचें, दौड़ने के लिए Shift।' }, drive: phone ? { en: 'Pick a place on the map for a route. A car that is stuck goes back to the road by itself.', hi: 'रास्ता देखने के लिए नक्शे पर जगह चुनें। गाड़ी फँस जाए तो अपने आप सड़क पर लौट आती है।' } : { en: 'Arrow keys drive, Space is the handbrake, C changes the camera, R puts the car back on the road. Pick a place for a route.', hi: 'गाड़ी के लिए ऐरो कुंजियाँ, हैंडब्रेक के लिए Space, कैमरा बदलने के लिए C, गाड़ी सड़क पर वापस लाने के लिए R। रास्ते के लिए जगह चुनें।' }, air: { en: 'Drag to turn, scroll to zoom. Pick a place to land there.', hi: 'घुमाने के लिए खींचें, ज़ूम के लिए स्क्रॉल करें। किसी जगह उतरने के लिए उसे चुनें।' } }[mode]; $('keys').hidden = !K; if (K) $('keys').textContent = t(K);
+  const K = { walk: phone ? { en: 'Left thumb walks, right thumb looks.', hi: 'बाएँ अँगूठे से चलें, दाएँ से देखें।' } : { en: 'W A S D to walk, drag to look, Shift to run.', hi: 'चलने के लिए W A S D, देखने के लिए खींचें, दौड़ने के लिए Shift।' }, drive: phone ? { en: 'Slide your left thumb to steer. Hold Go to drive. Hold Brake to stop, then to reverse. Tap the map for a route.', hi: 'मोड़ने के लिए बायाँ अँगूठा सरकाएँ। चलाने के लिए “चलो” दबाए रखें। “ब्रेक” दबाए रखें तो गाड़ी रुकेगी, फिर पीछे जाएगी। रास्ते के लिए नक्शे पर टैप करें।' } : { en: 'Arrow keys drive, Space is the handbrake, C changes the camera, R puts the car back on the road. Pick a place for a route.', hi: 'गाड़ी के लिए ऐरो कुंजियाँ, हैंडब्रेक के लिए Space, कैमरा बदलने के लिए C, गाड़ी सड़क पर वापस लाने के लिए R। रास्ते के लिए जगह चुनें।' }, air: { en: 'Drag to turn, scroll to zoom. Pick a place to land there.', hi: 'घुमाने के लिए खींचें, ज़ूम के लिए स्क्रॉल करें। किसी जगह उतरने के लिए उसे चुनें।' } }[mode]; $('keys').hidden = !K; if (K) $('keys').textContent = t(K);
 }
 let hood = false; addEventListener('keydown', (e) => { if (mode !== 'drive' || e.repeat) return; if (e.code === 'KeyC') { hood = !hood; if (!hood) chaseCam(0, true); } else if (e.code === 'KeyR') D.recover(); });
 $('walk').addEventListener('click', () => startWalk()); $('drive').addEventListener('click', () => startDrive()); $('air').addEventListener('click', startAir); $('film').addEventListener('click', () => { film.i = film.t = 0; setMode('film'); });

@@ -79,7 +79,7 @@ export class Driving {
   #sync() { const c = this.car, b = this.body; b.x = c.x; b.z = c.z; turn(b, c.a); return b; }
   #wheels() { const c = this.car, k = Math.cos(c.a), s = Math.sin(c.a); let up = 0; for (let i = 0; i < 4; i++) { const u = i < 2 ? 1.29 : -1.29, w = i & 1 ? 0.79 : -0.79, h = this.ground(c.x + u * k + w * s, c.z - u * s + w * k); up = Math.max(up, h - c.wheel[i]); c.wheel[i] = h; } return up; }
 
-  /** One picture's worth of driving. keys: up, down, left, right, brake. */
+  /** One picture's worth of driving. keys: up, down, left, right, brake; steer from 1 (left) to -1 (right) for a thumb. */
   step(dt, keys, time = 0) {
     const c = this.car; if (c.glide) return this.#gliding(dt);
     const n = Math.max(1, Math.ceil(dt / STEP - 1e-6)), h = dt / n; for (let i = 0; i < n; i++) this.#sub(h, keys);
@@ -96,7 +96,7 @@ export class Driving {
     if (keys.brake) acc = -sg * 6.2; const soft = c.wheel.filter((q) => q > 0.05).length / 4, drag = 0.0028 * f * Math.abs(f) + sg * (0.22 + (keys.up || keys.down ? 0 : 0.75) + soft * (0.5 + 0.10 * Math.abs(f)));
     let nf = f + (acc - drag) * dt; if (!keys.up && !keys.down && f * nf <= 0) nf = 0; if (keys.brake && f * nf <= 0) nf = 0; const push = (nf - f) / dt; f = nf;
     // steering: less lock at speed; the tyres give way beyond their grip
-    const lock = 0.60 / (1 + Math.abs(f) * 0.062), want = ((keys.left ? 1 : 0) - (keys.right ? 1 : 0)) * lock; c.steer += clamp(want - c.steer, -dt * (want * c.steer < 0 || !want ? 3.6 : 2.0), dt * (want * c.steer < 0 || !want ? 3.6 : 2.0));
+    const lock = 0.60 / (1 + Math.abs(f) * 0.062), want = clamp((keys.left ? 1 : 0) - (keys.right ? 1 : 0) + (keys.steer || 0), -1, 1) * lock; c.steer += clamp(want - c.steer, -dt * (want * c.steer < 0 || !want ? 3.6 : 2.0), dt * (want * c.steer < 0 || !want ? 3.6 : 2.0));
     const mu = (keys.brake ? 0.42 : 0.92) * (soft > 0.5 ? 0.8 : 1) * G, free = (f / BASE) * Math.tan(c.steer) * (keys.brake && f > 4 ? 1.55 : 1), most = mu * (keys.brake ? 3.4 : 1) / Math.max(Math.abs(f), 0.5), yaw = clamp(free, -most, most); c.w += (yaw - c.w) * (1 - Math.exp(-dt * (keys.brake ? 4.5 : 11)));
     // across the car: the slide dies out as fast as the tyres can hold it
     const grip = clamp(-l * (1 - Math.exp(-dt * (keys.brake ? 2.6 : 9))), -mu * dt, mu * dt); l += grip; c.slide = l;

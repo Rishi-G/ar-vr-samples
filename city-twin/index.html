@@ -14,8 +14,13 @@
   #speed { position: absolute; right: 24px; bottom: 256px; text-align: right; font: 700 44px/1 var(--head); color: #fff; text-shadow: 0 1px 10px #000a; } #speed small { font: 600 14px var(--text); margin-left: 4px; }
   #places { position: absolute; left: 24px; top: 84px; display: grid; gap: 4px; justify-items: start; }
   #places button { background: none; border: 0; color: #fff; font: 600 17px/1.2 var(--text); padding: 7px 0; text-shadow: 0 1px 8px #000b; text-align: left; } #places button:hover, #places button[aria-current="true"] { color: #ffd27a; }
-  .pad { position: absolute; bottom: 110px; display: flex; gap: 10px; } .pad.l { left: 16px; } .pad.r { right: 16px; } .pad button { width: 66px; height: 66px; border-radius: 50%; border: 1.5px solid #fff8; background: #0f131066; color: #fff; font: 700 22px var(--text); touch-action: none; pointer-events: auto; }
-  @media (max-width: 720px) { #map { width: 122px; height: 88px; right: 16px; bottom: auto; top: 62px; } #speed { bottom: 188px; right: 16px; font-size: 32px; } #places { top: 62px; left: 16px; } #places button { font-size: 15px; padding: 5px 0; } .pad { bottom: 176px; } .driving #places { display: none; } }
+  .pad { position: absolute; bottom: calc(var(--edge) + var(--dock) + 16px); pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #wheel { left: 26px; width: min(176px, 43vw); height: 88px; border-radius: 44px; background: #0f131099; border: 1.5px solid #fff7; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; color: #fff; font-size: 22px; }
+  #wheel b { opacity: .85; pointer-events: none; } #wheel i { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px; border-radius: 50%; background: #f4eddd; box-shadow: 0 2px 10px #0008; pointer-events: none; }
+  #pedals { right: 18px; display: flex; gap: 12px; align-items: flex-end; } #overlay #pedals button { width: 72px; height: 72px; border-radius: 50%; border: 1.5px solid #fff7; background: #0f131099; color: #fff; font: 700 16px/1 var(--text); padding: 0; touch-action: none; } #overlay #pedals #gas { width: 88px; height: 88px; background: #f0c274; border-color: #f0c274; color: #1b140a; font-size: 20px; } #pedals button.on { transform: scale(.94); filter: brightness(1.25); }
+  .menu #map, .menu #speed, .menu .pad { display: none !important; }
+  @media (max-width: 720px), (max-height: 480px) { #map { width: 122px; height: 88px; right: 16px; bottom: auto; top: 58px; } #speed { bottom: calc(var(--edge) + var(--dock) + 122px); right: 18px; font-size: 34px; } #places { top: 62px; left: 16px; } #places button { font-size: 16px; padding: 7px 0; } .play #places { display: none; } .play #keys { max-width: calc(100% - 172px); } }
+  @media (max-width: 400px) { #wheel { left: 18px; width: 146px; padding: 0 12px; } #pedals { right: 14px; gap: 8px; } #overlay #pedals button { width: 62px; height: 62px; font-size: 14px; } #overlay #pedals #gas { width: 78px; height: 78px; font-size: 18px; } }
 </style>
 <script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
 </head>
@@ -30,9 +35,11 @@
   <div id="stick" hidden><i></i></div>
   <p id="speed" hidden><span>0</span><small>km/h</small></p>
   <canvas id="map" class="flat" width="416" height="296" hidden aria-label="Map. Click a street to go there."></canvas>
-  <div class="pad l" id="padl" hidden><button data-k="ArrowLeft" aria-label="Steer left">◄</button><button data-k="ArrowRight" aria-label="Steer right">►</button></div>
-  <div class="pad r" id="padr" hidden><button data-k="ArrowDown" aria-label="Brake">■</button><button data-k="ArrowUp" aria-label="Accelerate">▲</button></div>
+  <div id="wheel" class="pad" hidden aria-label="Steering: slide left or right"><b>◄</b><i></i><b>►</b></div>
+  <div id="pedals" class="pad" hidden><button data-k="ArrowDown" id="brake" data-hi="ब्रेक">Brake</button><button data-k="ArrowUp" id="gas" data-hi="चलो">Go</button></div>
   <nav class="dock">
+    <button id="resume" class="main flat" data-hi="जारी रखें">Continue</button>
+    <button id="back" class="flat" data-hi="‹ वापस">‹ Back</button>
     <button id="walk" class="main flat" data-hi="पैदल चलें">Walk</button>
     <button id="drive" class="flat" data-hi="गाड़ी चलाएँ">Drive</button>
     <button id="air" class="flat" data-hi="ऊपर से देखें">See from the air</button>

@@ -6,6 +6,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { run } from '../assets/pace.js';
 import { CameraView } from '../assets/look.js';
 import { arGuide } from '../assets/arguide.js';
+import { playMode, thumbStick } from '../assets/play.js';
 import { Cine, Walker } from '../assets/cine.js';
 import { TextPanel, ARPlacer, startAR, followShadow, xrSupport, fontsReady, initLang, i18n, t } from '../assets/common.js';
 import { shared, weather, farStone, thinLeaves, Detail, gust, GUST } from './stone.js';
@@ -412,12 +413,13 @@ function runFilm(dt) {
   cine.settings.fade = Math.max(1 - film.t / 0.7, 1 - (s.d - film.t) / 0.6, 0);
   if (film.t >= s.d) { film.t = 0; film.i = (film.i + 1) % SHOTS.length; const n = SHOTS[film.i]; state.lamp = [0, 1, 2, 3].map((k) => (n.lamps === 4 && k < 4 ? 1 : 0)); state.open = 0; }
 }
-function startFilm() { film.on = true; film.i = 0; film.t = 0; walkMode = walker.enabled = false; state.lamp.fill(0); state.lampTo.fill(0); state.open = 0; state.openTo = 0; document.body.classList.add('film'); $('caption').classList.remove('on'); ui(); }
+function startFilm() { film.on = true; film.i = 0; film.t = 0; walkMode = walker.enabled = false; state.lamp.fill(0); state.lampTo.fill(0); state.open = 0; state.openTo = 0; document.body.classList.add('film'); $('caption').classList.remove('on'); play.stop(); ui(); }
 function startWalk(x = 0, y = -5.2) {
   if (film.on) { state.lamp.fill(0); state.lampTo.fill(0); state.open = state.openTo = 0; film.on = false; setHour(0.02, true); }
   walkMode = walker.enabled = true; walker.place(x, -y, 0, -0.06); camera.fov = camera.aspect < 1 ? 74 : 58; camera.updateProjectionMatrix(); document.body.classList.remove('film');
-  cine.settings.fade = 0; sight.focus = 6; canvas.focus({ preventScroll: true }); say(STORY.start, 8000); ui();
+  cine.settings.fade = 0; sight.focus = 6; canvas.focus({ preventScroll: true }); say(STORY.start, 8000); play.start(); ui();
 }
+const play = playMode({ overlay: $('overlay'), rest: thumbStick($('stick'), walker), pause: () => { walker.enabled = false; walker.keys.clear(); walker.stick = walker.look = null; }, go: () => { walker.enabled = walkMode; canvas.focus({ preventScroll: true }); } });
 
 // ---------- Picking lamps ----------
 const ray = new THREE.Raycaster(), hits = FLAMES.map((p, i) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 1.5, 8), new THREE.MeshBasicMaterial({ visible: false })); m.position.copy(p).y -= 0.4; m.userData.group = i >> 1; world.add(m); return m; });
@@ -425,9 +427,8 @@ walker.onTap = (e) => {
   ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
   const h = ray.intersectObjects(hits)[0]; if (h && h.distance < 9) light(h.object.userData.group);
 };
-walker.onStick = (s) => { const k = $('stick'); k.hidden = !s; if (s) { k.style.left = `${s.x}px`; k.style.top = `${s.y}px`; k.firstElementChild.style.transform = `translate(${s.dx * 40}px, ${s.dy * 40}px)`; } };
 let near = -1;
-addEventListener('keydown', (e) => { if (e.code === 'KeyF' && walkMode && near >= 0) light(near); if (e.code === 'Escape' && film.on) startWalk(); });
+addEventListener('keydown', (e) => { if (e.code === 'KeyF' && walkMode && near >= 0) light(near); });
 
 // ---------- Headset and phone AR ----------
 const caption3d = new TextPanel(1.5, 0.42, { px: 1024, body: 58, title: 50, bg: '#1d241ee6' }); caption3d.visible = false; scene.add(caption3d);
@@ -486,9 +487,9 @@ const view = new CameraView({ scene, camera, world, canvas, video: $('cam'), pin
 function floorOnly(on) { outside.visible = sky.visible = !on; plaza.forEach((o) => { o.visible = !on; }); loose.sparse(on); mask.visible = on; dust.visible = !on; water.material.uniforms.mirror.value = on ? 0 : 1; if (on) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.5; } else renderer.toneMapping = THREE.NoToneMapping; }
 async function enterView() {
   try { sound.start(); await view.start(); } catch (err) { console.error(err); view.stop(); guide(null); hint({ en: 'The camera and motion need your permission. Allow them, then try again.', hi: 'कैमरा और मोशन की अनुमति चाहिए। अनुमति देकर फिर कोशिश करें।' }); setTimeout(() => hint(null), 5000); return; }
-  film.on = false; walkMode = walker.enabled = false; xr.mode = 'ar'; document.body.classList.remove('film'); floorOnly(true); beam.visible = true; setHour(0.02, true); hint(null);
+  film.on = false; walkMode = walker.enabled = false; xr.mode = 'ar'; document.body.classList.remove('film'); play.stop(true); floorOnly(true); beam.visible = true; setHour(0.02, true); hint(null);
 }
-function leaveView() { guide(null); view.stop(); xr.mode = null; world.scale.setScalar(1); world.updateMatrixWorld(true); camera.position.set(0, 0, 0); floorOnly(false); glass.visible = beam.visible = false; resize(); aimSun(); startWalk(); }
+function leaveView() { guide(null); view.stop(); xr.mode = null; world.scale.setScalar(1); world.updateMatrixWorld(true); camera.position.set(0, 0, 0); floorOnly(false); glass.visible = beam.visible = false; resize(); aimSun(); startWalk(); play.menu(); }
 canvas.addEventListener('pointerup', (e) => { if (!view.on || view.placing || performance.now() - (view.justPlaced ?? 0) < 350 || view.moved > 14) return; ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera); const h = ray.intersectObjects([...hits, ...glass.buttons], false)[0]; if (h?.object.userData.act) h.object.userData.act(); else if (h) light(h.object.userData.group); });
 async function enterXR(mode) {
   const isAR = mode === 'ar';
@@ -496,12 +497,12 @@ async function enterXR(mode) {
     sound.start();
     const init = { optionalFeatures: ['local-floor', 'hand-tracking'] };
     const session = isAR ? await startAR($('overlay')) : await navigator.xr.requestSession('immersive-vr', init);
-    film.on = false; walkMode = walker.enabled = false; Object.assign(xr, { mode, session }); document.body.classList.remove('film'); document.body.classList.add(isAR ? 'in-ar' : 'in-vr');
+    film.on = false; walkMode = walker.enabled = false; Object.assign(xr, { mode, session }); document.body.classList.remove('film'); play.stop(true); document.body.classList.add(isAR ? 'in-ar' : 'in-vr');
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.5; renderer.xr.setReferenceSpaceType(isAR ? 'local' : 'local-floor'); if (isAR && phone) renderer.xr.setFramebufferScaleFactor(0.7);
     water.material.uniforms.mirror.value = 0; dust.visible = !isAR; beam.visible = true;
     session.addEventListener('end', () => { guide(null); placer.stop(); world.scale.setScalar(1); world.updateMatrixWorld(true); rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); camera.position.set(0, 0, 0);
       outside.visible = sky.visible = true; loose.sparse(false); plaza.forEach((o) => { o.visible = true; }); mask.visible = glass.visible = beam.visible = lampInHand.visible = caption3d.visible = false; dust.visible = true; scene.fog = null; renderer.toneMapping = THREE.NoToneMapping; water.material.uniforms.mirror.value = 1;
-      Object.assign(xr, { mode: null, session: null }); document.body.classList.remove('in-ar', 'in-vr'); resize(); aimSun(); startWalk(); });
+      Object.assign(xr, { mode: null, session: null }); document.body.classList.remove('in-ar', 'in-vr'); resize(); aimSun(); startWalk(); play.menu(); });
     await renderer.xr.setSession(session);
     if (isAR) { outside.visible = sky.visible = false; plaza.forEach((o) => { o.visible = false; }); loose.sparse(true); mask.visible = true; setHour(0.02, true); hint(null); await placer.start(session, () => { arScale(); glass.visible = true; paint(); guide(null); sound.bloom(); }); } else { setHour(0.02, true); state.lampTo.fill(0); state.openTo = 0; rig.position.set(0, 0, 4.6); lampInHand.visible = true; aimSun(); say(STORY.start, 9000); }
   } catch (err) { console.error(err); hint({ en: 'This did not start. Allow the camera or connect the headset, then try again.', hi: 'शुरू नहीं हुआ। कैमरे की अनुमति दें या हेडसेट जोड़ें, फिर कोशिश करें।' }); setTimeout(() => hint(null), 5000); }
