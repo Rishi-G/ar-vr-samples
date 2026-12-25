@@ -106,6 +106,12 @@ export class Cine {
     const u = this.mVol.uniforms; u.tSun.value = this.sun.depthTexture; u.sunVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); u.sunDir.value.copy(dir); u.hasSun.value = 1;
   }
 
+  // Prepares every material in the background, so the first picture does not freeze the graphics chip.
+  async warm(scene, camera, most = 12000) {
+    const was = this.r.getRenderTarget(); this.r.setRenderTarget(this.scene);
+    const ready = this.r.compileAsync(scene, camera).catch(() => {}); this.r.setRenderTarget(was);
+    await Promise.race([ready, new Promise((f) => setTimeout(f, most))]);
+  }
   setSize(w, h) {
     if (w === this.w && h === this.h) return;
     this.w = w; this.h = h;

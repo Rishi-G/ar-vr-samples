@@ -24,7 +24,7 @@ export class Stage {
     this.camera = new THREE.PerspectiveCamera(fov, 1, 0.05, 300);
     this.camera.position.set(...eye);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setPixelRatio(1);          // each sample picks its own sharpness; never start with a full Retina-size buffer
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.xr.enabled = true;
@@ -205,69 +205,118 @@ export function makeReticle() {
   m.renderOrder = 20; m.frustumCulled = false; m.visible = false; return m;
 }
 
+/** What to ask the phone for. Depth is a bonus: it measures plain surfaces that show no detail. */
+export async function startAR(overlay) {
+  const init = { requiredFeatures: ['hit-test'], optionalFeatures: ['local-floor', 'dom-overlay', 'hand-tracking'], domOverlay: { root: overlay } }, phone = /Android/.test(navigator.userAgent) && !/Quest|Oculus/.test(navigator.userAgent);
+  try { return await navigator.xr.requestSession('immersive-ar', { ...init, optionalFeatures: [...init.optionalFeatures, ...(phone ? ['depth-sensing'] : [])], ...(phone ? { depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] } } : {}) }); } catch (e) { if (e.name === 'NotAllowedError' || e.name === 'SecurityError') throw e; return navigator.xr.requestSession('immersive-ar', init); }
+}
+
 /**
- * Finds a level surface and puts `content` where the person taps, then holds it there.
- * onState('search' | 'ready') lets the page say what to do next.
+ * Finds a level surface, puts `content` exactly where the ring is and keeps it there.
+ * onState('search' | 'ready' | 'ask' | 'lost' | null) lets the page say what to do next. `size` is the size chosen by the page (fit) and by pinching.
  */
+const middle = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 export class ARPlacer {
   constructor(stage, content) {
-    this.stage = stage; this.content = content; this.info = { hits: '-', state: '-', anchor: false, pose: '-' }; this.drops = []; this.level = null;
+    this.stage = stage; this.content = content; this.size = 1; this.info = { hits: '-', state: '-', pose: '-', far: 0, trip: 0, slips: 0, shake: 0 };
     this.reticle = makeReticle(); this.reticle.matrixAutoUpdate = false; stage.scene.add(this.reticle);
-    this.v = new THREE.Vector3(); this.d = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.to = new THREE.Vector3();
+    this.eye = new THREE.Vector3(); this.was = new THREE.Vector3(); this.dir = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.v = new THREE.Vector3(); this.m = new THREE.Matrix4();
+    this.shake = 0; this.felt = 0; this.calm = new THREE.Vector3();
+    this.onMotion = (e) => { const a = e.acceleration?.x != null ? e.acceleration : e.accelerationIncludingGravity; if (a?.x == null) return; this.v.set(a.x, a.y, a.z); if (!this.felt) this.calm.copy(this.v); this.calm.lerp(this.v, 0.06); this.shake += (this.v.distanceTo(this.calm) - this.shake) * 0.12; this.felt = performance.now(); };
+    this.fingers = null; this.onTouch = (e) => this.#pinch(e);
     stage.onFrame((dt, time, frame) => this.#update(dt, frame));
   }
   async start(session, onPlaced) {
-    this.onPlaced = onPlaced; this.session = session; this.#release(); this.content.visible = false; this.placing = true; this.missing = 0; this.drops = []; this.level = null; this.#state('search');
-    const viewer = await session.requestReferenceSpace('viewer');
-    // Planes are best, but plain shiny tiles give few of them; single points still tell how far down the floor is.
-    this.source = await session.requestHitTestSource({ space: viewer });
-    this.points = await session.requestHitTestSource({ space: viewer, entityTypes: ['point'] }).catch(() => null);
-    this.stage.onEmptySelect = () => this.place();
+    this.onPlaced = onPlaced; this.session = session; this.content.visible = false; this.#search(); this.trail = []; this.info.slips = this.info.trip = 0; this.known = false;
+    addEventListener('devicemotion', this.onMotion); for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(t, this.onTouch, { passive: true }); document.body.classList.add('ar-touch');
+    // Look in five directions at once, both for whole surfaces and for single spots on them.
+    const viewer = await session.requestReferenceSpace('viewer'), ways = [[0, 0], [0, -0.17], [-0.15, -0.05], [0.15, -0.05], [0, 0.13]];
+    const ask = async (o) => session.requestHitTestSource({ space: viewer, ...o }).catch(() => null), ray = ([x, y]) => (window.XRRay ? { offsetRay: new XRRay({ x: 0, y: 0, z: 0, w: 1 }, { x, y, z: -1, w: 0 }) } : {});
+    this.planes = (await Promise.all((window.XRRay ? ways : [ways[0]]).map((w) => ask(ray(w))))).filter(Boolean); this.spots = (await Promise.all((window.XRRay ? ways : [ways[0]]).map((w) => ask({ ...ray(w), entityTypes: ['point'] })))).filter(Boolean);
+    if (this.session !== session) return; this.stage.onEmptySelect = () => this.place();
   }
-  place() {
-    if (!this.placing || !this.reticle.visible) return;
-    this.content.position.setFromMatrixPosition(this.reticle.matrix);
-    // Face the person.
-    const eye = this.v.setFromMatrixPosition(this.stage.camera.matrixWorld);
-    // Big things need room: if the ring is at the person's feet, set the object back along the same line.
-    const p = this.content.position, dx = p.x - eye.x, dz = p.z - eye.z, l = Math.hypot(dx, dz); if (this.room && l < this.room) { const f = this.d.set(0, 0, -1).applyQuaternion(this.stage.camera.getWorldQuaternion(this.q)); const ux = l > 0.3 ? dx / l : f.x / Math.hypot(f.x, f.z), uz = l > 0.3 ? dz / l : f.z / Math.hypot(f.x, f.z); p.x = eye.x + ux * this.room; p.z = eye.z + uz * this.room; }
-    this.content.rotation.set(0, Math.atan2(eye.x - p.x, eye.z - p.z), 0);
-    this.content.visible = true; this.placing = false; this.reticle.visible = false; this.guessed = this.reticle.material.uniforms.sure.value < 0.5; this.pin = !this.guessed; this.since = 0; this.info.state = 'placed';
-    this.onPlaced?.();
+  /** Puts the object at the ring. `drop` is only given when the person had to say what they are pointing at. */
+  place(drop) {
+    if (!this.placing || performance.now() - this.since < 450) return; const e = this.eye;
+    if (drop && this.dir.y < -0.12) { const k = Math.min(drop / -this.dir.y, 3.2); this.ring = { x: e.x + this.dir.x * k, y: e.y - drop, z: e.z + this.dir.z * k, sure: 0 }; } else if (!this.reticle.visible) return;
+    const r = this.ring, p = this.content.position.set(r.x, r.y, r.z); this.content.rotation.set(0, Math.atan2(e.x - p.x, e.z - p.z), 0);
+    this.sure = r.sure; this.placing = false; this.reticle.visible = false; this.content.visible = true; this.since = performance.now(); this.trail = []; this.size = this.fit?.(e.y - r.y, e.distanceTo(p)) ?? 1; this.info.state = 'placed'; if (this.sure > 1) this.#settled();
+    this.onPlaced?.(); this.onSettle?.();
   }
-  move() { this.#release(); this.guessed = false; this.placing = true; this.missing = 0; this.content.visible = false; this.#state('search'); }
+  move() { this.content.visible = false; this.#search(); }
   stop() {
-    this.source?.cancel?.(); this.points?.cancel?.(); this.source = this.points = null; this.session = null; this.#release(); this.placing = false; this.reticle.visible = false; this.stage.onEmptySelect = null;
+    for (const s of [...(this.planes ?? []), ...(this.spots ?? [])]) s.cancel?.(); this.planes = this.spots = null; this.session = null; this.placing = false; this.reticle.visible = false; this.stage.onEmptySelect = null; this.size = 1;
+    removeEventListener('devicemotion', this.onMotion); for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) removeEventListener(t, this.onTouch); document.body.classList.remove('ar-touch');
     this.content.visible = true; this.content.position.set(0, 0, 0); this.content.rotation.set(0, 0, 0);
   }
-  #release() { try { this.anchor?.delete(); } catch { /* already gone */ } this.anchor = null; this.pin = this.guessed = false; this.info.anchor = false; }
+  #search() { this.placing = true; this.since = performance.now(); this.seen = []; this.ring = null; this.reticle.visible = false; this.sure = 0; this.info.state = '-'; this.#state('search'); }
   #state(s) { if (this.info.state === s) return; this.info.state = s; this.onState?.(s); }
+  #settled() { this.sure = 2; }
+
   #update(dt, frame) {
-    if (!frame || !this.source) return;
-    const space = this.stage.renderer.xr.getReferenceSpace(), pose = frame.getViewerPose(space); this.info.pose = !pose ? 'lost' : pose.emulatedPosition ? 'turning only' : 'tracking';
-    if (this.pin) { // tie the object to the room, so it stays put while the phone learns more about the place
-      this.pin = false; const p = this.content.position;
-      if (frame.createAnchor && window.XRRigidTransform) frame.createAnchor(new XRRigidTransform({ x: p.x, y: p.y, z: p.z }), space).then((a) => { if (this.placing || !this.source) a.delete(); else { this.anchor = a; this.info.anchor = true; } }).catch(() => {});
+    if (!frame || !this.planes) return;
+    const space = this.stage.renderer.xr.getReferenceSpace(), pose = frame.getViewerPose(space), now = performance.now(); this.info.pose = !pose ? 'lost' : pose.emulatedPosition ? 'turning only' : 'tracking'; this.info.shake = +this.shake.toFixed(2);
+    if (!pose) { this.lost = (this.lost ?? 0) + dt; if (this.lost > 0.6 && !this.placing) this.onState?.('lost'); this.trail = []; return; }
+    if (this.lost > 0.6 && !this.placing) this.onState?.(null); this.lost = 0;
+    const o = pose.transform.position, u = pose.transform.orientation; this.was.copy(this.eye); this.eye.set(o.x, o.y, o.z); this.dir.set(0, 0, -1).applyQuaternion(this.q.set(u.x, u.y, u.z, u.w));
+    if (!this.known) { this.was.copy(this.eye); this.known = true; } this.info.trip += Math.min(1, this.was.distanceTo(this.eye));
+    if (!this.placing) { this.#steady(now); this.info.far = +this.eye.distanceTo(this.content.position).toFixed(2); if (this.sure > 1) return; }
+    const found = this.#look(frame, space, pose, now);
+    if (this.placing) this.#aim(found, now); else if (now - this.since < 45000) this.#correct(found);
+  }
+
+  /** Where the surface is, best knowledge first: a recognised plane, measured depth, single spots. */
+  #look(frame, space, pose, now) {
+    const e = this.eye, add = (x, y, z, kind) => { const drop = e.y - y; if (drop > 0.1 && drop < 2.6) this.seen.push({ x, y, z, kind, t: now }); };
+    for (const s of this.planes) for (const h of frame.getHitTestResults(s).slice(0, 2)) { const m = h.getPose(space)?.transform.matrix; if (m && m[5] > 0.92) { add(m[12], m[13], m[14], 3); break; } }
+    for (const s of this.spots) for (const h of frame.getHitTestResults(s).slice(0, 2)) { const p = h.getPose(space)?.transform.position; if (p) add(p.x, p.y, p.z, 1); }
+    if (this.dir.y < -0.15 && (this.tick = (this.tick ?? 0) + 1) % 3 === 0) this.#depth(frame, pose, add);
+    this.seen = this.seen.filter((p) => now - p.t < (p.kind === 3 ? 700 : 2200)); if (this.seen.length > 700) this.seen.splice(0, this.seen.length - 700);
+    const n = (k) => this.seen.filter((p) => p.kind === k).length; this.info.hits = n(3) ? 'surface' : n(2) ? `depth ${n(2)}` : `${n(1)} spots`; return this.seen;
+  }
+  #depth(frame, pose, add) {
+    if (!frame.getDepthInformation || this.noDepth) return; const view = pose.views[0]; let d; try { d = frame.getDepthInformation(view); } catch { this.noDepth = true; return; } if (!d) return;
+    const P = view.projectionMatrix, pts = []; this.m.fromArray(view.transform.matrix);
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const x = 0.5 + i * 0.07, y = 0.5 + j * 0.05; let z = 0; try { z = d.getDepthInMeters(x, y); } catch { return; } if (z > 0.15 && z < 5) pts.push(new THREE.Vector3(((x * 2 - 1 + P[8]) / P[0]) * z, ((1 - y * 2 + P[9]) / P[5]) * z, -z).applyMatrix4(this.m)); }
+    if (pts.length < 12) return; const y = middle(pts.map((p) => p.y)), rough = middle(pts.map((p) => Math.abs(p.y - y))), far = pts[pts.length >> 1].distanceTo(this.eye);
+    if (rough < 0.012 + far * 0.02) { const k = (this.eye.y - y) / -this.dir.y; add(this.eye.x + this.dir.x * k, y, this.eye.z + this.dir.z * k, 2); }
+  }
+  /** Seen points that lie along `way` as seen from the eye. */
+  #near(list, way, angle) { return list.filter((p) => { const x = p.x - this.eye.x, y = p.y - this.eye.y, z = p.z - this.eye.z; return (x * way.x + y * way.y + z * way.z) / Math.hypot(x, y, z) > Math.cos(angle); }); }
+  #aim(seen, now) {
+    const f = this.dir, e = this.eye; if (f.y > -0.12) { this.reticle.visible = false; if (this.info.state === 'ready') this.#state('search'); return; }
+    let y = null, sure = 0;
+    for (const [kind, least, angle, s] of [[3, 1, 0.05, 2], [2, 3, 0.2, 1], [3, 1, 0.35, 2], [1, 8, 0.3, 1]]) { const c = this.#near(seen.filter((p) => p.kind === kind), f, angle); if (c.length < least) continue; const m = middle(c.map((p) => p.y)); if (kind === 1 && middle(c.map((p) => Math.abs(p.y - m))) > 0.05) continue; y = m; sure = s; break; }
+    if (y === null) { this.reticle.visible = false; this.#state(now - this.since > 7000 ? 'ask' : 'search'); return; }
+    const k = Math.min((e.y - y) / -f.y, 5), r = { x: e.x + f.x * k, y, z: e.z + f.z * k, sure }; if (this.ring && Math.abs(this.ring.y - y) < 0.05) r.y = this.ring.y + (y - this.ring.y) * 0.2;
+    this.ring = r; this.reticle.material.uniforms.sure.value = sure > 1 ? 1 : 0.6; this.reticle.matrix.makeScale(...Array(3).fill(THREE.MathUtils.clamp(k * 0.55, 0.3, 1.1))).setPosition(r.x, r.y, r.z); this.reticle.visible = true; this.#state('ready');
+  }
+  /**
+   * Placed before the surface was fully known. Scaling the object about the eye does not change the picture at all,
+   * so the distance can be put right in one step without the person seeing anything move.
+   */
+  #correct(seen) {
+    const p = this.content.position, way = this.v.copy(p).sub(this.eye), l = way.length(); if (l < 0.05) return; way.divideScalar(l); if (way.y > -0.12) return;
+    for (const [kind, least, s] of [[3, 2, 2], [2, 6, 1], [1, 14, 1]]) {
+      if (s < this.sure || (s === 1 && this.sure === 1)) continue; const c = this.#near(seen.filter((q) => q.kind === kind), way, 0.21); if (c.length < least) continue;
+      const y = middle(c.map((q) => q.y)), k = (this.eye.y - y) / (this.eye.y - p.y); if (!(k > 0.08 && k < 6)) continue;
+      p.sub(this.eye).multiplyScalar(k).add(this.eye); p.y = y; this.size *= k; this.sure = s; this.onSettle?.(); return;
     }
-    if (this.anchor && !this.placing) { const a = frame.getPose(this.anchor.anchorSpace, space); if (a) { const o = a.transform.position; this.to.set(o.x, o.y, o.z); if (this.to.distanceTo(this.content.position) > 0.002) { this.content.position.lerp(this.to, 1 - Math.exp(-dt * 6)); this.onSettle?.(); } } }
-    const cam = this.stage.camera, e = this.v.setFromMatrixPosition(cam.matrixWorld), f = this.d.set(0, 0, -1).applyQuaternion(cam.getWorldQuaternion(this.q));
-    const level = this.placing || this.guessed ? frame.getHitTestResults(this.source).map((h) => h.getPose(space)?.transform.matrix).filter((m) => m && m[5] > 0.9)[0] : null; if (this.placing || this.guessed) this.info.hits = level ? 'found' : `${this.drops.length} points`;
-    if (level) this.level = level[13];
-    if (!this.placing) { if (this.guessed) this.#settle(dt, e); return; }
-    if (level) { this.missing = 0; this.reticle.material.uniforms.sure.value = 1; this.#aim(level[12], level[13], level[14]); return; }
-    if (this.points && f.y < -0.3) for (const h of frame.getHitTestResults(this.points).slice(0, 3)) { const o = h.getPose(space)?.transform.position, drop = o ? e.y - o.y : 0; if (drop > 0.45 && drop < 2) { this.drops.push(o.y); if (this.drops.length > 60) this.drops.shift(); } }
-    // No floor recognised yet: use the height seen so far, or the height a phone is usually held at, so nobody is left waiting.
-    this.missing += dt; if (this.missing < 1) return;
-    const y = this.level ?? (this.drops.length > 7 ? [...this.drops].sort((a, b) => a - b)[Math.floor(this.drops.length * 0.4)] : e.y - 1.3);
-    if (pose && f.y < -0.2 && e.y - y > 0.25) { const k = Math.min((e.y - y) / -f.y, 4.5); this.reticle.material.uniforms.sure.value = 0; this.#aim(e.x + f.x * k, y, e.z + f.z * k); } else { this.reticle.visible = false; this.#state('search'); }
   }
-  /** Placed on an estimated floor: once the real one is known, slide along the line of sight so it stays under the same spot on screen. */
-  #settle(dt, e) {
-    this.since += dt; const p = this.content.position; if (this.since > 25) { this.guessed = false; this.pin = true; return; } if (this.level === null) return;
-    const gap = this.level - p.y; if (Math.abs(gap) > 0.7) { this.level = null; return; } if (Math.abs(gap) < 0.004) { this.guessed = false; this.pin = true; this.onSettle?.(); return; }
-    const y = p.y + gap * (1 - Math.exp(-dt * 3)), k = (e.y - y) / Math.max(0.2, e.y - p.y); p.set(e.x + (p.x - e.x) * k, y, e.z + (p.z - e.z) * k); this.onSettle?.();
+  /** Some phones report that they are flying off while they are held still. The hand is the judge: if it is calm, the object comes along instead of sliding away. */
+  #steady(now) {
+    const t = this.trail, e = this.eye; t.push({ t: now, x: e.x, y: e.y, z: e.z }); while (t.length > 2 && now - t[0].t > 400) t.shift(); if (t.length < 5) return;
+    const a = t[0], span = (now - a.t) / 1000, speed = Math.hypot(e.x - a.x, e.y - a.y, e.z - a.z) / Math.max(span, 0.05), felt = now - this.felt < 500, step = this.was.distanceTo(e);
+    const bad = speed > 2.6 || step > 0.35 || (felt && speed > (this.slip ? 0.15 : 0.3) && this.shake < (this.slip ? 0.16 : 0.1) + 0.15 * speed); this.info.speed = +speed.toFixed(2);
+    if (!bad) { this.slip = false; return; }
+    const p = this.content.position; if (!this.slip) { this.info.slips++; p.x += e.x - a.x; p.y += e.y - a.y; p.z += e.z - a.z; } else { p.x += e.x - this.was.x; p.y += e.y - this.was.y; p.z += e.z - this.was.z; }
+    this.slip = true; this.onSettle?.();
   }
-  #aim(x, y, z) { this.reticle.matrix.makeTranslation(x, y, z); this.reticle.visible = true; this.#state('ready'); }
+  /** Two fingers: size and turn. */
+  #pinch(e) {
+    if (this.placing || !this.session || e.touches.length !== 2) { this.fingers = null; return; } const [a, b] = e.touches, d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), r = Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX), was = this.fingers; this.fingers = { d, r }; this.pinched = performance.now(); if (!was) return;
+    this.size = THREE.MathUtils.clamp((this.size * d) / Math.max(was.d, 1), 0.08, 6); let turn = r - was.r; if (turn > Math.PI) turn -= 2 * Math.PI; if (turn < -Math.PI) turn += 2 * Math.PI; this.content.rotation.y -= turn; this.onSettle?.();
+  }
 }
 
 // ---------- Text inside the 3D scene ----------

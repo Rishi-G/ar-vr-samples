@@ -1,6 +1,6 @@
 // Headset movement, phone AR placement and floating glass controls, shared by the samples.
 import * as THREE from 'three';
-import { ARPlacer, TextPanel, xrSupport } from './common.js';
+import { ARPlacer, startAR, TextPanel, xrSupport } from './common.js';
 
 /** Frosted sheet with a heading, a line of text and buttons you pinch, point at or tap. */
 export class Glass extends THREE.Group {
@@ -30,7 +30,7 @@ export class XRKit {
       c.addEventListener('connected', (e) => { c.userData.src = e.data; }); c.addEventListener('disconnected', () => { c.userData.src = null; arc.visible = this.spot.visible = false; });
       c.addEventListener('selectstart', () => { if (this.mode !== 'vr') return; const h = this.hit(c); if (h) this.onTarget?.(h.object, c); else if (this.onTrigger?.(c, true)) c.userData.held = true; else if (this.height) c.userData.aiming = true; });
       c.addEventListener('selectend', () => { if (c.userData.held) { c.userData.held = false; this.onTrigger(c, false); } if (!c.userData.aiming) return; c.userData.aiming = false; arc.visible = false; const p = c.userData.to; if (this.spot.visible && p) { this.v1.setFromMatrixPosition(o.camera.matrixWorld).sub(rig.position); rig.position.set(p.x - this.v1.x, this.height(p.x, p.z), p.z - this.v1.z); } this.spot.visible = false; });
-      c.addEventListener('select', () => { if (this.mode !== 'ar') return; if (this.placer.placing) { this.placer.place(); return; } const h = this.hit(c); if (h) this.onTarget?.(h.object, c); });
+      c.addEventListener('select', () => { if (this.mode !== 'ar') return; if (performance.now() - (this.placer.pinched ?? 0) < 400) return; if (this.placer.placing) { this.placer.place(); return; } const h = this.hit(c); if (h) this.onTarget?.(h.object, c); });
       return c;
     });
   }
@@ -38,9 +38,9 @@ export class XRKit {
   async support() { return xrSupport(); }
   async start(mode) {
     const isAR = mode === 'ar', { renderer } = this;
-    const session = await navigator.xr.requestSession(isAR ? 'immersive-ar' : 'immersive-vr', isAR ? { requiredFeatures: ['hit-test'], optionalFeatures: ['local-floor', 'dom-overlay', 'anchors', 'hand-tracking'], domOverlay: { root: this.overlay } } : { optionalFeatures: ['local-floor', 'hand-tracking'] });
+    const session = isAR ? await startAR(this.overlay) : await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'hand-tracking'] });
     this.session = session; this.mode = mode; document.body.classList.add(isAR ? 'in-ar' : 'in-vr'); this.onStart(mode);
-    if (isAR && matchMedia('(pointer: coarse)').matches) renderer.xr.setFramebufferScaleFactor(0.8);
+    if (isAR && matchMedia('(pointer: coarse)').matches) renderer.xr.setFramebufferScaleFactor(0.7);
     renderer.xr.setReferenceSpaceType(isAR ? 'local' : 'local-floor');
     session.addEventListener('end', () => { this.placer.stop(); this.world.scale.setScalar(1); this.world.updateMatrixWorld(true); this.rig.position.set(0, 0, 0); this.rig.rotation.set(0, 0, 0); this.mode = this.session = null; document.body.classList.remove('in-ar', 'in-vr'); this.onEnd(); });
     await renderer.xr.setSession(session);

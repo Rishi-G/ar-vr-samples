@@ -130,6 +130,7 @@ function paint() {
   if (c) { const n = ORDER.indexOf(s) + 1, body = t(s === 'done' ? resultText() : c.text); $('tTitle').textContent = t(c.title); $('tText').textContent = body; board.set(`${n ? `${n} / 4  ` : ''}${t(c.title)}`, body); }
   board.visible = mode === 'vr' && Boolean(c); $('gauge').hidden = s !== 'spray'; $('cross').hidden = !(s === 'spray' && (mode === 'ar' || mode === 'look'));
   $('start').textContent = t(mode === 'film' ? { en: 'Start the drill', hi: 'अभ्यास शुरू करें' } : over ? { en: 'Try again', hi: 'फिर से करें' } : { en: 'Start over', hi: 'शुरू से करें' }); $('start').classList.toggle('main', mode === 'film' || over);
+  $('size').hidden = mode !== 'ar'; if (mode === 'ar') $('size').textContent = t(xr.placer.size > 0.7 ? { en: 'Small model', hi: 'छोटा मॉडल' } : { en: 'Life size', hi: 'असली साइज़' });
   $('redo').hidden = !over; $('film').hidden = mode === 'film'; $('mute').textContent = t(sound.on ? { en: 'Sound on', hi: 'आवाज़ चालू' } : { en: 'Sound off', hi: 'आवाज़ बंद' });
 }
 function go(s) {
@@ -263,8 +264,10 @@ const xr = new XRKit({ renderer, scene, camera, rig, world: kit, overlay: $('ove
 $('overlay').addEventListener('beforexrselect', (e) => { if (e.target.closest('button,a')) e.preventDefault(); });
 
 // ---------- Phone without WebXR: the camera as background, the phone's own motion to look around ----------
-const guide = arGuide($('overlay'), 'floor', () => (mode === 'look' ? look3.place() : xr.placer.place())); xr.placer.onState = guide; xr.placer.room = 2.4;
-const raise = () => say({ en: 'Now raise the phone and look at the cabinet. Step back if it fills the screen.', hi: 'अब फ़ोन ऊपर उठाकर पैनल को देखिए। बहुत बड़ा लगे तो पीछे हटिए।' }, 6000);
+const guide = arGuide($('overlay'), 'floor', (drop) => (mode === 'look' ? look3.place() : xr.placer.place(drop))); xr.placer.onState = guide;
+// On a sofa or table the cabinet is a small model; on the floor it is life size.
+xr.placer.fit = (drop, away) => (drop < 0.95 ? THREE.MathUtils.clamp(away * 0.27, 0.14, 0.34) : 1); xr.placer.onSettle = () => { kit.scale.setScalar(xr.placer.size); kit.updateMatrixWorld(true); paint(); };
+const raise = () => { if (mode === 'ar' && xr.placer.size < 0.7) return; say({ en: 'Now raise the phone and look at the cabinet. Step back if it fills the screen.', hi: 'अब फ़ोन ऊपर उठाकर पैनल को देखिए। बहुत बड़ा लगे तो पीछे हटिए।' }, 6000); };
 const look3 = new CameraView({ room: 2.4, scene, camera, world: kit, canvas, video: $('cam'), onState: guide, onPlaced: () => { guide(null); if (!drill.step) { reset(); raise(); } } });
 async function startLook() {
   sound.start(); try { await look3.start(); } catch (err) { console.error(err); look3.stop(); say({ en: 'The camera and motion need your permission. Allow them, then try again.', hi: 'कैमरा और मोशन की अनुमति चाहिए। अनुमति देकर फिर कोशिश कीजिए।' }); return; }
@@ -278,8 +281,9 @@ function begin() { sound.start(); if (mode === 'film') { eye.copy(camera.positio
 const sup = await xr.support(), camAR = CameraView.possible;
 $('ar').hidden = !(sup.ar || camAR); $('vr').hidden = !sup.vr; $('phone').hidden = !$('ar').hidden;
 $('ar').onclick = () => { if (sup.ar) { sound.start(); xr.start('ar').catch(() => (camAR ? startLook() : say({ en: 'AR could not start on this phone.', hi: 'इस फ़ोन पर AR शुरू नहीं हो सका।' }))); } else startLook(); }; $('vr').onclick = () => { sound.start(); xr.start('vr').catch(() => say({ en: 'The headset did not start. Check that it is connected.', hi: 'हेडसेट शुरू नहीं हुआ। कनेक्शन जाँचिए।' })); };
-$('start').onclick = begin; $('redo').onclick = reset; $('film').onclick = toFilm; $('phone').onclick = () => $('qr').showModal(); $('qrClose').onclick = () => $('qr').close(); $('mute').onclick = () => { sound.start(); sound.toggle(); paint(); }; $('exit').onclick = () => (mode === 'look' ? stopLook() : xr.session?.end()); $('again').onclick = () => { if (mode === 'look') look3.move(); else xr.placer.move(); };
+$('start').onclick = begin; $('redo').onclick = reset; $('film').onclick = toFilm; $('phone').onclick = () => $('qr').showModal(); $('qrClose').onclick = () => $('qr').close(); $('mute').onclick = () => { sound.start(); sound.toggle(); paint(); }; $('exit').onclick = () => (mode === 'look' ? stopLook() : xr.session?.end()); $('again').onclick = () => { if (mode === 'look') look3.move(); else xr.placer.move(); }; $('size').onclick = () => { xr.placer.size = xr.placer.size > 0.7 ? 0.3 : 1; xr.placer.onSettle(); };
 i18n.listeners.push(() => { paint(); glass.text(t({ en: 'Fire drill', hi: 'अग्नि अभ्यास' }), ''); }); initLang($('lang')); resize();
+await cine.warm(scene, camera);
 run(renderer, { draw: (dt, now, frame) => { last = now; step(Math.min(dt, 0.06), now, frame); }, slower: () => { if (pixelScale > 0.75) { pixelScale *= 0.85; resize(); } }, resting: () => mode === 'film' });
 $('load').classList.add('done');
 window.sample = { stage: { renderer, step: (dt, f = null) => { last += dt * 1000; step(dt, last, f); }, frameFns: [] }, film, drill, zone, SHOTS, camera, cine, kit, room, held, xr, begin, press, choose, pull, reset, go, layout, startLook, look: look3, aimTo, S, F, arInfo: () => (mode === 'look' ? { way: 'camera view', ...look3.info } : { way: mode === 'ar' ? 'WebXR' : mode, ...xr.placer.info }), setMode: (m) => { mode = m; } };

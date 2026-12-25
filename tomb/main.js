@@ -7,7 +7,7 @@ import { run } from '../assets/pace.js';
 import { CameraView } from '../assets/look.js';
 import { arGuide } from '../assets/arguide.js';
 import { Cine, Walker } from '../assets/cine.js';
-import { TextPanel, ARPlacer, xrSupport, fontsReady, initLang, i18n, t } from '../assets/common.js';
+import { TextPanel, ARPlacer, startAR, xrSupport, fontsReady, initLang, i18n, t } from '../assets/common.js';
 import { shared, weather } from './stone.js';
 import { Sound } from './sound.js';
 
@@ -315,7 +315,7 @@ const hands = [0, 1].map((i) => { const c = renderer.xr.getController(i); const 
   c.addEventListener('connected', (e) => { c.userData.src = e.data; }); c.addEventListener('disconnected', () => { c.userData.src = null; arc.visible = spot.visible = false; });
   c.addEventListener('selectstart', () => { if (xr.mode === 'vr') { const g = lampAt(c); if (g >= 0) light(g); else c.userData.aiming = true; } });
   c.addEventListener('selectend', () => { if (c.userData.aiming) { c.userData.aiming = false; arc.visible = false; if (spot.visible && c.userData.to) { const p = c.userData.to, off = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld).sub(rig.position); rig.position.set(p.x - off.x, height(p.x, p.z), p.z - off.z); sound.step(); } spot.visible = false; } });
-  c.addEventListener('select', () => { if (xr.mode !== 'ar') return; if (placer.placing) { placer.place(); return; } ray.setFromXRController(c); const h = ray.intersectObjects([...hits, ...glass.buttons], false)[0]; if (h?.object.userData.act) h.object.userData.act(); else if (h) light(h.object.userData.group); });
+  c.addEventListener('select', () => { if (xr.mode !== 'ar') return; if (performance.now() - (placer.pinched ?? 0) < 400) return; if (placer.placing) { placer.place(); return; } ray.setFromXRController(c); const h = ray.intersectObjects([...hits, ...glass.buttons], false)[0]; if (h?.object.userData.act) h.object.userData.act(); else if (h) light(h.object.userData.group); });
   return c; });
 const lampInHand = new THREE.Group(); // a small brass oil lamp carried in VR
 { const pts = [[0, 0], [0.03, 0], [0.034, 0.006], [0.012, 0.016], [0.010, 0.04], [0.02, 0.05], [0.045, 0.062], [0.052, 0.075], [0.047, 0.076], [0.03, 0.066], [0, 0.064]].map(([x, y]) => new THREE.Vector2(x, y)); lampInHand.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 32), std({ color: '#c79a4a', roughness: 0.3, metalness: 1 }))); const l = new THREE.PointLight('#ff9a4a', 0.9, 7, 1.8); l.position.y = 0.14; lampInHand.add(l); const f = new THREE.Mesh(new THREE.SphereGeometry(0.009, 12, 10).scale(1, 2.4, 1), new THREE.MeshBasicMaterial({ color: '#ffd18a', toneMapped: false })); f.position.y = 0.092; lampInHand.add(f); lampInHand.position.set(0, 0, -0.06); lampInHand.visible = false; hands[1].add(lampInHand); }
@@ -356,11 +356,11 @@ const ar = { big: false };
 const xr = { mode: null, session: null };
 const stageLike = { scene, camera, renderer, frameFns: [], onFrame(fn) { this.frameFns.push(fn); }, set onEmptySelect(_) { /* selection is handled above */ } };
 const placer = new ARPlacer(stageLike, world);
-placer.onSettle = () => dockGlass();
-function arScale() { world.scale.setScalar((ar.big ? 1 / 9 : 1 / 22) * (view.on ? view.size : 1)); world.updateMatrixWorld(true); aimSun(); dockGlass(); }
-function dockGlass() { v1.set(ar.big ? 1.05 : 0.62, 0.52, -0.42).multiplyScalar(view.on ? Math.max(1, view.size) : 1).applyQuaternion(world.quaternion).add(world.position); glass.position.copy(v1); glass.quaternion.copy(world.quaternion); }
+placer.onSettle = () => arScale(); placer.fit = (drop, away) => THREE.MathUtils.clamp(away / 1.5, 0.3, 1.2);
+function arScale() { world.scale.setScalar((ar.big ? 1 / 9 : 1 / 22) * (view.on ? view.size : placer.size)); world.updateMatrixWorld(true); aimSun(); dockGlass(); }
+function dockGlass() { const k = view.on ? Math.max(1, view.size) : THREE.MathUtils.clamp(placer.size, 0.4, 1.3); glass.scale.setScalar(view.on ? 1 : Math.min(k, 1)); v1.set(ar.big ? 1.05 : 0.62, 0.52, -0.42).multiplyScalar(k).applyQuaternion(world.quaternion).add(world.position); glass.position.copy(v1); glass.quaternion.copy(world.quaternion); }
 const plaza = model.scene.children.filter((o) => /^plaza__floor/.test(o.name));
-const guide = arGuide($('overlay'), 'floor', () => (view.on ? view.place() : placer.place())); placer.onState = guide;
+const guide = arGuide($('overlay'), 'floor', (drop) => (view.on ? view.place() : placer.place(drop))); placer.onState = guide;
 const view = new CameraView({ scene, camera, world, canvas, video: $('cam'), pinch: 'size', turn: true, onState: guide, onSize: () => arScale(), onPlaced: () => { arScale(); glass.visible = true; paint(); guide(null); sound.bloom(); } });
 /** Leaves only the well itself, seen through its opening. */
 function floorOnly(on) { outside.visible = sky.visible = !on; plaza.forEach((o) => { o.visible = !on; }); mask.visible = on; dust.visible = !on; water.material.uniforms.mirror.value = on ? 0 : 1; if (on) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.5; } else renderer.toneMapping = THREE.NoToneMapping; }
@@ -374,10 +374,10 @@ async function enterXR(mode) {
   const isAR = mode === 'ar';
   try {
     sound.start();
-    const init = isAR ? { requiredFeatures: ['hit-test'], optionalFeatures: ['local-floor', 'dom-overlay', 'anchors', 'hand-tracking'], domOverlay: { root: $('overlay') } } : { optionalFeatures: ['local-floor', 'hand-tracking'] };
-    const session = await navigator.xr.requestSession(isAR ? 'immersive-ar' : 'immersive-vr', init);
+    const init = { optionalFeatures: ['local-floor', 'hand-tracking'] };
+    const session = isAR ? await startAR($('overlay')) : await navigator.xr.requestSession('immersive-vr', init);
     film.on = false; walkMode = walker.enabled = false; Object.assign(xr, { mode, session }); document.body.classList.remove('film'); document.body.classList.add(isAR ? 'in-ar' : 'in-vr');
-    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.5; renderer.xr.setReferenceSpaceType(isAR ? 'local' : 'local-floor'); if (isAR && phone) renderer.xr.setFramebufferScaleFactor(0.8);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.5; renderer.xr.setReferenceSpaceType(isAR ? 'local' : 'local-floor'); if (isAR && phone) renderer.xr.setFramebufferScaleFactor(0.7);
     water.material.uniforms.mirror.value = 0; dust.visible = !isAR; beam.visible = true;
     session.addEventListener('end', () => { guide(null); placer.stop(); world.scale.setScalar(1); world.updateMatrixWorld(true); rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); camera.position.set(0, 0, 0);
       outside.visible = sky.visible = true; plaza.forEach((o) => { o.visible = true; }); mask.visible = glass.visible = beam.visible = lampInHand.visible = caption3d.visible = false; dust.visible = true; scene.fog = null; renderer.toneMapping = THREE.NoToneMapping; water.material.uniforms.mirror.value = 1;
