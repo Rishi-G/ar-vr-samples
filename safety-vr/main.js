@@ -50,7 +50,7 @@ function shade(mat, kind, baked) {
         vec3 kN = inverseTransformDirection(normal, viewMatrix), kV = inverseTransformDirection(geometryViewDir, viewMatrix);
         ${baked ? 'vec4 la = vLa * vLa; vec3 rad = la.rgb * uScale.x * uLamp + la.a * uScale.y * uFireC / (1.0 + 0.30 * la.a * uScale.y); rad += uRed * vec3(1.0, 0.03, 0.015) * (0.07 + 0.38 / (1.0 + 1.3 * dot(vKp - vec3(-0.62, 2.45, -2.7), vKp - vec3(-0.62, 2.45, -2.7))));' : 'vec3 rad = uSoft * (0.55 + 0.45 * kN.y) * gAO;'}
         irradiance += rad * PI;
-        #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )
+        #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
           float occ = clamp(dot(rad, vec3(1.4)), 0.05, 1.2) * mix(0.35, 1.0, gAO); radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * occ;
         #endif
         ${kind === 'wall' ? '' : `if (material.roughness < 0.8) { vec3 R = reflect(-kV, kN); ${kind === 'floor' ? 'R = normalize(R + vec3(0.0, 0.0, 0.0));' : ''} radiance += fireMirror(vKp, R, material.roughness) * ${kind === 'floor' ? '1.35' : '0.75'} * mix(0.3, 1.0, gAO) * smoothstep(0.8, 0.35, material.roughness); }`}`);
@@ -79,7 +79,7 @@ const lampOn = { value: 1 };
 
 const PX = 0.75, FACE = -2.42;                          // cabinet centre and front in the room
 const cabinet = parts.cubicle; cabinet.visible = false; kit.add(cabinet);
-const flames = new Flames(), smoke = new Sprites(low ? 34 : 60, puffTex), spray = new Sprites(low ? 80 : 130, puffTex), embers = new Embers(); smoke.renderOrder = 2; spray.renderOrder = 5; kit.add(smoke, flames, embers, spray);
+const flames = new Flames(), smoke = new Sprites(low ? 26 : 60, puffTex), spray = new Sprites(low ? 60 : 130, puffTex), embers = new Embers(); smoke.renderOrder = 2; spray.renderOrder = 5; kit.add(smoke, flames, embers, spray);
 const KINDS = ['water', 'co2', 'foam'], bottles = KINDS.map((k) => { const g = new THREE.Group(); g.add(parts[`ext_${k}`], parts[`pin_${k}`], parts[`hose_${k}`]); g.userData.kind = k; g.rotation.y = 0; kit.add(g); return g; });
 const alarm = new THREE.Group(), sirenM = new THREE.MeshStandardMaterial({ color: '#8a0d07', roughness: 0.18, emissive: '#ff0c04', emissiveIntensity: 0 }), siren = parts.siren; siren.children[0].material = sirenM; siren.rotation.x = Math.PI / 2; alarm.add(parts.alarm); parts.alarm.scale.setScalar(1.35); kit.add(alarm, siren);
 const post = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 1.15, 12).translate(0, 0.575, 0), new THREE.MeshStandardMaterial({ color: '#8d9292', roughness: 0.35, metalness: 0.7 })), foot = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.015, 32), post.material); post.add(foot); post.visible = false; kit.add(post);
@@ -88,7 +88,7 @@ const fireL = new THREE.PointLight('#ff8436', 0, 9, 1.7), redL = new THREE.Point
 // Soft contact shadows for the loose objects.
 const blobT = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 6, 32, 32, 32); r.addColorStop(0, 'rgba(0,0,0,.75)'); r.addColorStop(0.45, 'rgba(0,0,0,.36)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 const blob = (w, d) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobT, transparent: true, depthWrite: false })); m.position.y = 0.006; m.renderOrder = 1; return m; };
-bottles.forEach((b) => b.add(blob(0.44, 0.44))); const cabShadow = blob(1.25, 1.15); cabShadow.position.z = -0.28; cabinet.add(cabShadow);
+bottles.forEach((b) => b.add(blob(0.50, 0.50))); const cabShadow = blob(1.55, 1.45); cabShadow.position.z = -0.28; cabinet.add(cabShadow); post.add(blob(0.46, 0.46));
 // Rings on the floor or wall mark what to reach for.
 const ringM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, uniforms: { uTime: F.uTime }, vertexShader: 'varying vec2 p; void main(){ p = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 p; uniform float uTime; void main(){ float d = length(p), k = 0.72 + 0.10 * sin(uTime * 3.4); float a = smoothstep(0.045, 0.0, abs(d - k)) + 0.5 * smoothstep(0.03, 0.0, abs(d - k * 0.86)); gl_FragColor = vec4(vec3(1.0, 0.93, 0.78) * a, a * 0.95); }' });
 const rings = [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), ringM); m.renderOrder = 8; kit.add(m); return m; });
@@ -150,7 +150,7 @@ const live = () => hot.filter((m) => m.userData.step === drill.step);
 function pickAt(x, y) { ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera); const h = ray.intersectObjects(live(), false)[0]; if (h) h.object.userData.act(); return Boolean(h); }
 
 // ---------- Aim ----------
-const aim = V(PX, 0.7, FACE), aimTo = aim.clone(), pl = new THREE.Plane(), v1 = V(0, 0, 0), v2 = V(0, 0, 0), v3 = V(0, 0, 0), q1 = new THREE.Quaternion(), pointer = { x: innerWidth / 2, y: innerHeight / 2, down: null, d: 0 };
+const aim = V(PX, 0.7, FACE), aimTo = aim.clone(), pl = new THREE.Plane(), v1 = V(0, 0, 0), v2 = V(0, 0, 0), v3 = V(0, 0, 0), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), pointer = { x: innerWidth / 2, y: innerHeight / 2, down: null, d: 0 };
 function aimRay(r) { // world ray to a point on the front of the cabinet, in the kit's own space
   kit.updateWorldMatrix(true, false); v1.copy(r.origin); kit.worldToLocal(v1); v2.copy(r.origin).add(r.direction); kit.worldToLocal(v2).sub(v1).normalize(); if (v2.z > -0.02) return; const k = (place.fz - v1.z) / v2.z; if (k > 0) aimTo.copy(v1).addScaledVector(v2, Math.min(k, 9)).clamp(v3.set(place.fx - 3, 0, -9), V(place.fx + 3, 3, 9));
 }
@@ -199,16 +199,16 @@ function effects(dt, time) {
     smoke.put(i, v1, (0.40 + a * 1.55) * p.s * (inRoom ? 1 : 0.75), 0.050, 0.048, 0.047, (inRoom ? 0.72 : 0.26) * (0.18 + 0.82 * zone[p.z]) * ss(a, 0, 0.12) * ss(1 - a, 0, 0.55) * (sum > 0.02 ? 1 : haze), p.r + p.w * a * 3, 2 + a * 11);
   }); haze += ((sum > 0.02 ? 1 : 0) - haze) * (1 - Math.exp(-dt * 0.8)); smoke.commit(); smoke.material.uniforms.glow.value.setRGB(1.0, 0.30, 0.07).multiplyScalar(0.26 * sum * flick); smoke.material.uniforms.glowAt.value.set(place.fx, 1.05, place.fz + 0.05);
   // Gas from the horn
-  const on = drill.spraying && drill.charge > 0 && held.visible; held.updateMatrixWorld(true); tip.copy(tipL); held.localToWorld(tip); kit.worldToLocal(tip); dir.copy(aim).sub(tip).normalize(); spawn = on ? spawn + dt * (low ? 62 : 105) : 0;
+  const on = drill.spraying && drill.charge > 0 && held.visible; held.updateMatrixWorld(true); tip.copy(tipL); held.localToWorld(tip); kit.worldToLocal(tip); dir.copy(aim).sub(tip).normalize(); spawn = on ? spawn + dt * (low ? 46 : 105) : 0; const push = mode === 'ar' || mode === 'look' ? Math.max(1, (tip.distanceTo(aim) * 2.35) / 7) : 1;   // far away in the model's own scale, so the gas needs more push
   const side = Math.abs(aim.x - place.fx) < (inRoom ? 0.95 : 0.36);
   sp.forEach((p, i) => {
-    if (p.a >= 1 && spawn >= 1) { spawn -= 1; p.a = 0; p.p.copy(tip); p.v.copy(dir).multiplyScalar(rand(6.2, 7.8)).add(v1.set(rand(-0.42, 0.42), rand(-0.34, 0.34), rand(-0.42, 0.42))); p.p.addScaledVector(p.v, Math.random() * dt); p.r = rand(0, 6.3); p.w = rand(-2, 2); p.s = rand(0.8, 1.3); p.hit = false; }
+    if (p.a >= 1 && spawn >= 1) { spawn -= 1; p.a = 0; p.p.copy(tip); p.v.copy(dir).multiplyScalar(rand(6.2, 7.8) * push).add(v1.set(rand(-0.42, 0.42), rand(-0.34, 0.34), rand(-0.42, 0.42))); p.p.addScaledVector(p.v, Math.random() * dt); p.r = rand(0, 6.3); p.w = rand(-2, 2); p.s = rand(0.8, 1.3); p.hit = false; }
     if (p.a < 1) { p.a += dt / 1.15; const drag = Math.exp(-dt * 1.9); p.v.multiplyScalar(drag); p.v.y -= dt * 1.1; p.p.addScaledVector(p.v, dt); if (!p.hit && side && p.p.z < place.fz - 0.03) { p.hit = true; p.p.z = place.fz - 0.03; p.v.set(p.v.x * 0.4 + rand(-1.1, 1.1), p.v.y * 0.3 + rand(-0.9, 0.8), rand(0.15, 0.9)); } if (p.p.y < 0.08) { p.p.y = 0.08; p.v.y = 0; } }
     const a = Math.min(1, p.a), b = 0.30 + 0.62 * (0.3 + 0.7 * (inRoom ? L : 1)); spray.put(i, p.p, (0.055 + 0.88 * a ** 0.72) * p.s, b, b * 1.01, b * 1.04, p.a < 1 ? 0.50 * ss(a, 0, 0.03) * (1 - a) ** 1.25 : 0, p.r + p.w * a, 1 + a * 10);
   }); spray.commit(); spray.material.uniforms.glow.value.setRGB(1.0, 0.34, 0.09).multiplyScalar(0.34 * sum * flick); spray.material.uniforms.glowAt.value.copy(smoke.material.uniforms.glowAt.value);
   // Gas on the seat of the fire puts it out; anywhere else it comes back.
   if (mode !== 'film' && drill.step === 'spray') {
-    if (on) drill.charge = Math.max(0, drill.charge - dt / FULL); const reach = tip.distanceTo(aim);
+    if (on) drill.charge = Math.max(0, drill.charge - dt / FULL); const reach = tip.distanceTo(aim) * kit.scale.x;
     zone.forEach((s, i) => { if (s <= 0) return; const dx = Math.abs(aim.x - (place.fx + (i - 1) * place.spread)), good = on && reach < 4.2 && dx < place.spread * 0.75 + 0.05 && aim.y < 1.05; zone[i] = Math.max(0, Math.min(1, s + dt * (good ? -0.42 : 0.045))); if (good && zone[i] < 0.05) zone[i] = 0; });
     if (on && aim.y >= 1.05) { drill.high = (drill.high ?? 0) + dt; if (drill.high > 1.2) { drill.high = -4; say({ en: 'Lower. Aim at the base, not at the flames.', hi: 'और नीचे। लपटों पर नहीं, आग की जड़ पर निशाना रखिए।' }); } }
     $('left').style.transform = `scaleX(${drill.charge.toFixed(3)})`; if (zone.every((s) => s === 0)) { drill.seconds = Math.round((performance.now() - drill.start) / 1000); go('done'); } else if (drill.charge <= 0) go('empty');
@@ -218,7 +218,11 @@ function effects(dt, time) {
 function handheld(dt, time) {
   aim.lerp(aimTo, 1 - Math.exp(-dt * 14)); if (!held.visible) return;
   if (mode === 'vr' && held3) { held3.getWorldPosition(v1); held.position.copy(v1).add(v2.set(0, -0.68, 0)); held3.getWorldQuaternion(q1); v2.set(0, 0, -1).applyQuaternion(q1); held.rotation.set(0, Math.atan2(-v2.x, -v2.z), 0); return; }
-  camera.getWorldPosition(v1); camera.getWorldQuaternion(q1); v2.set(0, 0, -1).applyQuaternion(q1); const yaw = Math.atan2(-v2.x, -v2.z), tall = camera.aspect < 0.9, r = tall ? 0.17 : 0.45, f = tall ? 0.72 : 0.74; const c = Math.cos(yaw), s = Math.sin(yaw), sway = Math.sin(time * 1.6) * 0.006 + (drill.spraying ? Math.sin(time * 47) * 0.0018 : 0), down = mode === 'ar' || mode === 'look' ? 0.84 : 0.90;
+  camera.getWorldPosition(v1); camera.getWorldQuaternion(q1);
+  if (mode === 'ar' || mode === 'look') { // on a phone it sits low in the right corner, so the fire stays in view
+    held.scale.setScalar(0.42); held.position.set(0.082, -0.44 + Math.sin(time * 1.6) * 0.003 + (drill.spraying ? Math.sin(time * 47) * 0.0012 : 0), -0.5).applyQuaternion(q1).add(v1); held.quaternion.copy(q1).multiply(q2.setFromAxisAngle(v2.set(0, 1, 0), 0.16)); return;
+  }
+  held.scale.setScalar(1); v2.set(0, 0, -1).applyQuaternion(q1); const yaw = Math.atan2(-v2.x, -v2.z), tall = camera.aspect < 0.9, r = tall ? 0.17 : 0.45, f = tall ? 0.72 : 0.74; const c = Math.cos(yaw), s = Math.sin(yaw), sway = Math.sin(time * 1.6) * 0.006 + (drill.spraying ? Math.sin(time * 47) * 0.0018 : 0), down = 0.90;
   held.position.set(v1.x + r * c - f * s, v1.y - down + sway + v2.y * 0.30, v1.z - r * s - f * c); v3.copy(aim); kit.localToWorld(v3); const goal = Math.atan2(held.position.x - v3.x, held.position.z - v3.z); held.rotation.set(THREE.MathUtils.clamp(v2.y * 0.35, -0.22, 0.22), goal, 0, 'YXZ');
 }
 function marks(time) {
@@ -266,7 +270,7 @@ $('overlay').addEventListener('beforexrselect', (e) => { if (e.target.closest('b
 // ---------- Phone without WebXR: the camera as background, the phone's own motion to look around ----------
 const guide = arGuide($('overlay'), 'floor', (drop) => (mode === 'look' ? look3.place() : xr.placer.place(drop))); xr.placer.onState = guide;
 // On a sofa or table the cabinet is a small model; on the floor it is life size.
-xr.placer.fit = (drop, away) => (drop < 0.95 ? THREE.MathUtils.clamp(away * 0.27, 0.14, 0.34) : 1); xr.placer.onSettle = () => { kit.scale.setScalar(xr.placer.size); kit.updateMatrixWorld(true); paint(); };
+xr.placer.fit = (drop, away) => (drop < 0.95 ? THREE.MathUtils.clamp(away * 0.27, 0.14, 0.34) : 1); xr.placer.onSettle = (live) => { kit.scale.setScalar(xr.placer.size); kit.updateMatrixWorld(true); if (live !== true) paint(); };
 const raise = () => { if (mode === 'ar' && xr.placer.size < 0.7) return; say({ en: 'Now raise the phone and look at the cabinet. Step back if it fills the screen.', hi: 'अब फ़ोन ऊपर उठाकर पैनल को देखिए। बहुत बड़ा लगे तो पीछे हटिए।' }, 6000); };
 const look3 = new CameraView({ room: 2.4, scene, camera, world: kit, canvas, video: $('cam'), onState: guide, onPlaced: () => { guide(null); if (!drill.step) { reset(); raise(); } } });
 async function startLook() {

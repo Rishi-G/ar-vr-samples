@@ -7,7 +7,7 @@ import { run } from '../assets/pace.js';
 import { CameraView } from '../assets/look.js';
 import { arGuide } from '../assets/arguide.js';
 import { Cine, Walker } from '../assets/cine.js';
-import { fontsReady, initLang, i18n, t, xrSupport } from '../assets/common.js';
+import { followShadow, fontsReady, initLang, i18n, t, xrSupport } from '../assets/common.js';
 import { XRKit, Glass } from '../assets/xr.js';
 import { S, city } from './shade.js';
 
@@ -170,7 +170,7 @@ function applyHour() {
 }
 function shadows(eye, wide) {
   const k = world.scale.x, r = (wide ? 250 : low ? 75 : 105), step = wide ? 60 : 14, cx = Math.round(eye.x / step) * step, cz = Math.round(eye.z / step) * step, key = `${cx},${cz},${r},${Math.round(hour * 12)},${k}`; if (key === shadowKey) return; shadowKey = key;
-  const d = V.copy(S.uSunD.value).applyQuaternion(world.quaternion), tgt = V2.set(cx, 0, cz).multiplyScalar(k).applyQuaternion(world.quaternion).add(world.position); sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(d, 420 * k); Object.assign(sun.shadow.camera, { left: -r * k, right: r * k, top: r * k, bottom: -r * k, near: 5 * k, far: 900 * k }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.normalBias = (wide ? 0.32 : 0.10) * k; sun.shadow.bias = -0.0004; sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true;
+  const d = V.copy(S.uSunD.value).applyQuaternion(world.quaternion), tgt = V2.set(cx, 0, cz).multiplyScalar(k).applyQuaternion(world.quaternion).add(world.position); sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(d, 420 * k); Object.assign(sun.shadow.camera, { left: -r * k, right: r * k, top: r * k, bottom: -r * k, near: 5 * k, far: 900 * k }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.normalBias = (wide ? 0.32 : 0.10) * k; sun.shadow.bias = -0.0004; sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true; followShadow(sun, world, true);
   if (!renderer.xr.isPresenting && !view.on) cine.bakeSun(scene, S.uSunD.value, new THREE.Vector3(cx, 10, cz), wide ? 260 : 130, 1024, [sky, outer, cards, river, pool3, beams, sigPts]);
 }
 function freshSky() { if (Math.abs(sunAt - hour) < 0.25) return; sunAt = hour; env?.dispose(); env = pmrem.fromScene(envScene, 0.02, 1, 3000); scene.environment = env.texture; }
@@ -239,7 +239,7 @@ function runFilm(dt) {
 // ---------- Headset and phone AR ----------
 const glass = new Glass(0.5, 0.36); glass.visible = false; scene.add(glass);
 glass.button(-0.115, -0.045, 0.21, () => t({ en: 'Morning', hi: 'सुबह' }), () => { hourTo = 8; }); glass.button(0.115, -0.045, 0.21, () => t({ en: 'Evening', hi: 'शाम' }), () => { hourTo = 17.6; }); glass.button(-0.115, -0.115, 0.21, () => t({ en: 'Night', hi: 'रात' }), () => { hourTo = 21; }); glass.button(0.115, -0.115, 0.21, () => t(arBig ? { en: 'Smaller', hi: 'छोटा' } : { en: 'Larger', hi: 'बड़ा' }), () => { arBig = !arBig; arScale(); });
-let arBig = false; const arScale = () => { world.scale.setScalar((arBig ? 1 / 190 : 1 / 480) * (view.on ? view.size : kit.placer.size)); world.updateMatrixWorld(true); shadowKey = ''; lodAt = 0; { const k = view.on ? 1 : THREE.MathUtils.clamp(kit.placer.size, 0.4, 1.3); glass.scale.setScalar(Math.min(k, 1)); glass.position.set(arBig ? 1.25 : 0.55, 0.42, -0.2).multiplyScalar(k); } glass.position.applyQuaternion(world.quaternion).add(world.position); glass.quaternion.copy(world.quaternion); glass.text(t({ en: 'Smart city twin', hi: 'स्मार्ट सिटी' }), t({ en: 'Pinch or tap to change the time of day.', hi: 'दिन का समय बदलने के लिए टैप करें।' })); };
+let arBig = false; const arScale = (live) => { world.scale.setScalar((arBig ? 1 / 190 : 1 / 480) * (view.on ? view.size : kit.placer.size)); world.updateMatrixWorld(true); if (live !== true) { shadowKey = ''; lodAt = 0; } else followShadow(sun, world); { const k = view.on ? 1 : THREE.MathUtils.clamp(kit.placer.size, 0.4, 1.3); glass.scale.setScalar(Math.min(k, 1)); glass.position.set(arBig ? 1.25 : 0.55, 0.42, -0.2).multiplyScalar(k); } glass.position.applyQuaternion(world.quaternion).add(world.position); glass.quaternion.copy(world.quaternion); if (live !== true) glass.text(t({ en: 'Smart city twin', hi: 'स्मार्ट सिटी' }), t({ en: 'Pinch or tap to change the time of day.', hi: 'दिन का समय बदलने के लिए टैप करें।' })); };
 const guide = arGuide($('overlay'), 'table', (drop) => (view.on ? view.place() : kit.placer.place(drop)));
 const view = new CameraView({ scene, camera, world, canvas, video: $('cam'), eye: 0.72, pinch: 'size', turn: true, onState: guide, onSize: () => arScale(), onPlaced: () => kit.onPlaced() });
 const kit = new XRKit({ renderer, scene, camera, rig, world, height, free, overlay: $('overlay'), targets: () => glass.buttons, onTarget: (o) => { o.userData.act(); glass.buttons.forEach((b) => b.userData.paint()); },
@@ -249,7 +249,7 @@ const kit = new XRKit({ renderer, scene, camera, rig, world, height, free, overl
 const base = new THREE.Group(), slabM = city(std({ ...asphalt, map: null, normalMap: null, roughnessMap: null, color: '#3a3c3e', vertexColors: false }));
 for (const [x0, x1, y0, y1] of [[-W2 - 6, P.rx0, -6, -0.05], [P.rx1, W2 + 6, -6, -0.05], [P.rx0, P.rx1, -6, P.WZ - 0.6]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, H2 * 2 + 12), slabM); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0); base.add(m); }
 base.visible = false; world.add(base);
-kit.placer.onState = guide; kit.placer.onSettle = () => arScale(); kit.placer.fit = (drop, away) => THREE.MathUtils.clamp(away / 1.4, 0.3, 1.2);
+kit.placer.onState = guide; kit.placer.onSettle = (live) => arScale(live); kit.placer.fit = (drop, away) => THREE.MathUtils.clamp(away / 1.4, 0.3, 1.2);
 const enterView = async () => { try { await view.start(); } catch (err) { console.error(err); view.stop(); guide(null); hint({ en: 'The camera and motion need your permission. Allow them, then try again.', hi: 'कैमरा और मोशन की अनुमति चाहिए। अनुमति देकर फिर कोशिश करें।' }); setTimeout(() => hint(null), 5000); return; } kit.onStart('ar'); };
 const leaveView = () => { view.stop(); world.scale.setScalar(1); world.updateMatrixWorld(true); camera.position.set(0, 0, 0); kit.onEnd(); };
 canvas.addEventListener('pointerup', (e) => { if (!view.on || view.placing || performance.now() - (view.justPlaced ?? 0) < 350 || view.moved > 14) return; const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera); const h = r.intersectObjects(glass.buttons, false)[0]; if (h) kit.onTarget(h.object); });
